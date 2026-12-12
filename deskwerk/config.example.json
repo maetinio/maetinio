@@ -1,0 +1,43 @@
+{
+  "theme": {
+    "font": "Segoe UI",
+    "color": "#FFFFFF",
+    "accent": "#4FC3F7",
+    "background": "rgba(20, 20, 28, 160)",
+    "radius": 14
+  },
+  "widgets": [
+    {
+      "type": "clock",
+      "x": 80,
+      "y": 80,
+      "format": "HH:mm",
+      "seconds": true
+    },
+    {
+      "type": "date",
+      "x": 80,
+      "y": 200,
+      "format": "dddd, d. MMMM yyyy"
+    },
+    {
+      "type": "system",
+      "x": 80,
+      "y": 260,
+      "interval_ms": 1000
+    },
+    {
+      "type": "disk",
+      "x": 80,
+      "y": 360,
+      "path": "C:\\"
+    },
+    {
+      "type": "text",
+      "x": 80,
+      "y": 420,
+      "text": "Hallo von Deskwerk",
+      "size": 16
+    }
+  ]
+}
