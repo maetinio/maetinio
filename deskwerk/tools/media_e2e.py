@@ -31,6 +31,8 @@ with wave.open(str(wav), "wb") as w:  # 60 s leiser Ton
     w.writeframes(b"".join(struct.pack("<h", int(800 * math.sin(i / 20))) for i in range(22050 * 60)))
 
 player = MediaPlayer()
+failed = []
+player.add_media_failed(lambda sender, args: failed.append(f"{args.error}: {args.error_message}"))
 player.source = MediaSource.create_from_uri(Uri(wav.as_uri()))
 du = player.system_media_transport_controls.display_updater
 du.type = MediaPlaybackType.MUSIC
@@ -48,6 +50,17 @@ backend.updated.connect(lambda s: log.append({k: v for k, v in s.items() if k !=
 
 def check_title():
     s = backend.state
+    try:
+        ps = player.playback_session
+        result["player_state"] = str(ps.playback_state)
+        result["player_position_s"] = ps.position.total_seconds() if hasattr(ps.position, "total_seconds") else str(ps.position)
+        smtc = player.system_media_transport_controls
+        result["smtc_enabled"] = bool(smtc.is_enabled)
+        result["smtc_status"] = str(smtc.playback_status)
+        mgr = backend._manager
+        result["sessions"] = [x.source_app_user_model_id for x in mgr.get_sessions()] if mgr else None
+    except Exception as exc:
+        result["diag_error"] = f"{type(exc).__name__}: {exc}"
     result["seen_title"], result["seen_artist"] = s.get("title"), s.get("artist")
     result["playing_before"] = s.get("playing")
     backend.command("toggle")
@@ -57,6 +70,7 @@ def check_title():
 def check_toggle():
     result["playing_after_toggle"] = backend.state.get("playing")
     result["last_states"] = log[-3:]
+    result["media_failed"] = failed
     out.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
     app.quit()
 
