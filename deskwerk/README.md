@@ -72,9 +72,7 @@ Farben lassen sich in den Einstellungen ändern.
 Widget-Typ „Musik“: Cover, Titel, Interpret, Fortschritt sowie Zurück,
 Play/Pause und Weiter für das, was gerade läuft. Deskwerk nutzt dafür die
 Windows-Mediensteuerung (`GlobalSystemMediaTransportControlsSessionManager`),
-über die sich Player wie Spotify oder Browser bei Windows anmelden – die
-gleiche Quelle, aus der Windows die Medienanzeige bei den Lautstärketasten
-füllt. Zugriff aus Python über die pywinrt-Pakete
+über die sich Player wie Spotify oder Browser bei Windows anmelden. Zugriff aus Python über die pywinrt-Pakete
 (https://github.com/pywinrt/pywinrt).
 
 Getestet ist bisher nur, dass die Schnittstelle auf Windows erreichbar ist.
