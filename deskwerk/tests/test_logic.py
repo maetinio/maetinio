@@ -171,3 +171,18 @@ def test_paths_builtin_and_user():
     assert paths.resolve("deskwerk:ordner.png").name == "ordner.png"
     assert paths.resolve("deskwerk:ordner.png").exists()
     assert paths.resolve("~/x.png") == Path.home() / "x.png"
+
+
+def test_save_retries_when_target_is_briefly_locked(tmp_path, monkeypatch):
+    p = tmp_path / "c.json"
+    real = config.os.replace
+    calls = []
+
+    def flaky(src, dst):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(config.os, "replace", flaky)
+    config.save(p, {"ok": True})
+    assert len(calls) == 3 and json.loads(p.read_text(encoding="utf-8")) == {"ok": True}

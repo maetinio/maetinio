@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from .energy import APP_DEFAULTS
@@ -135,7 +136,16 @@ def save(path: Path, data: dict) -> None:
     with tmp.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
-    os.replace(tmp, path)
+    # Unter Windows kann die Zieldatei kurz von einem anderen Prozess geöffnet sein
+    # (in der CI beobachtet: WinError 5). Dann kurz warten und erneut versuchen.
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def resolve_path(argv: list[str]) -> Path:

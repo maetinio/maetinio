@@ -178,7 +178,7 @@ set QT_QPA_PLATFORM=offscreen
 python -m pytest -q tests
 ```
 
-51 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
+52 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
 Autostart, Kontraste und das Verhalten der Widgets. Die CI führt sie unter
 Linux und Windows aus.
 
