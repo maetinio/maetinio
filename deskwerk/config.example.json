@@ -1,10 +1,14 @@
 {
+  "version": 2,
   "theme": {
-    "font": "Segoe UI",
-    "color": "#FFFFFF",
-    "accent": "#4FC3F7",
-    "background": "rgba(20, 20, 28, 160)",
-    "radius": 14
+    "font": "Montserrat",
+    "color": "#F4F4FA",
+    "accent": "#FFD23F",
+    "accent2": "#2F7BFF",
+    "accent3": "#9B5CFF",
+    "background": "rgba(10, 10, 18, 185)",
+    "border": "rgba(155, 92, 255, 150)",
+    "radius": 16
   },
   "widgets": [
     {
@@ -12,7 +16,9 @@
       "x": 80,
       "y": 80,
       "format": "HH:mm",
-      "seconds": true
+      "seconds": true,
+      "color": "#FFD23F",
+      "font": "Orbitron"
     },
     {
       "type": "date",
@@ -38,6 +44,26 @@
       "y": 420,
       "text": "Hallo von Deskwerk",
       "size": 16
+    },
+    {
+      "type": "image",
+      "x": 520,
+      "y": 80,
+      "path": "deskwerk:ordner.png",
+      "width": 96,
+      "cutout": true,
+      "link": "~",
+      "caption": "Mein Ordner"
+    },
+    {
+      "type": "image",
+      "x": 680,
+      "y": 80,
+      "path": "deskwerk:web.png",
+      "width": 96,
+      "cutout": true,
+      "link": "https://www.google.com",
+      "caption": "Web"
     }
   ]
 }

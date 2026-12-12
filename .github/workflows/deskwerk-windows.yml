@@ -24,7 +24,7 @@ jobs:
       - name: Abhängigkeiten installieren
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller pillow
 
       - name: Selbsttest aus dem Quellcode
         run: |
@@ -32,10 +32,13 @@ jobs:
           python -m deskwerk "$PWD\ci-config.json"
           Get-Content selftest-src.json
           $r = Get-Content selftest-src.json | ConvertFrom-Json
-          if ($r.visible -ne 5) { throw "Erwartet 5 sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.visible -ne 7) { throw "Erwartet 7 sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.fonts.Count -ne 20) { throw "Erwartet 20 Schriften, geladen $($r.fonts.Count)" }
+          if ($r.images_loaded -ne 2) { throw "Erwartet 2 Bilder, geladen $($r.images_loaded)" }
+          if (-not $r.settings_visible -or $r.settings_rows -ne 7) { throw "Einstellungsfenster fehlerhaft" }
 
       - name: EXE bauen
-        run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk run.pyw
+        run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" run.pyw
 
       - name: Selbsttest der EXE
         run: |
@@ -44,13 +47,18 @@ jobs:
           $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
           Get-Content selftest-exe.json
           $r = Get-Content selftest-exe.json | ConvertFrom-Json
-          if ($r.visible -ne 5) { throw "Erwartet 5 sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.visible -ne 7) { throw "Erwartet 7 sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.fonts.Count -ne 20) { throw "Erwartet 20 Schriften, geladen $($r.fonts.Count)" }
+          if ($r.images_loaded -ne 2) { throw "Erwartet 2 Bilder, geladen $($r.images_loaded)" }
+          if (-not $r.settings_visible -or $r.settings_rows -ne 7) { throw "Einstellungsfenster fehlerhaft" }
           (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
 
       - name: Paket zusammenstellen
         run: |
           New-Item -ItemType Directory pkg | Out-Null
           Copy-Item dist\Deskwerk.exe, README.md, config.example.json pkg\
+          New-Item -ItemType Directory pkg\Schrift-Lizenzen | Out-Null
+          Copy-Item deskwerk\fonts\*-LICENSE.txt pkg\Schrift-Lizenzen\
 
       - uses: actions/upload-artifact@v4
         with:

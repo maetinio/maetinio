@@ -1,0 +1,216 @@
+[
+  {
+    "family": "Inter",
+    "files": [
+      "Inter-400.ttf",
+      "Inter-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Inter-LICENSE.txt",
+    "npm": "@fontsource/inter",
+    "npm_version": "5.3.2"
+  },
+  {
+    "family": "Montserrat",
+    "files": [
+      "Montserrat-400.ttf",
+      "Montserrat-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Montserrat-LICENSE.txt",
+    "npm": "@fontsource/montserrat",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Poppins",
+    "files": [
+      "Poppins-400.ttf",
+      "Poppins-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Poppins-LICENSE.txt",
+    "npm": "@fontsource/poppins",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Orbitron",
+    "files": [
+      "Orbitron-400.ttf",
+      "Orbitron-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Orbitron-LICENSE.txt",
+    "npm": "@fontsource/orbitron",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Audiowide",
+    "files": [
+      "Audiowide-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Audiowide-LICENSE.txt",
+    "npm": "@fontsource/audiowide",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Bebas Neue",
+    "files": [
+      "BebasNeue-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "BebasNeue-LICENSE.txt",
+    "npm": "@fontsource/bebas-neue",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Oswald",
+    "files": [
+      "Oswald-400.ttf",
+      "Oswald-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Oswald-LICENSE.txt",
+    "npm": "@fontsource/oswald",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Raleway",
+    "files": [
+      "Raleway-400.ttf",
+      "Raleway-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Raleway-LICENSE.txt",
+    "npm": "@fontsource/raleway",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Lato",
+    "files": [
+      "Lato-400.ttf",
+      "Lato-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Lato-LICENSE.txt",
+    "npm": "@fontsource/lato",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Nunito",
+    "files": [
+      "Nunito-400.ttf",
+      "Nunito-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Nunito-LICENSE.txt",
+    "npm": "@fontsource/nunito",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Exo 2",
+    "files": [
+      "Exo2-400.ttf",
+      "Exo2-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Exo2-LICENSE.txt",
+    "npm": "@fontsource/exo-2",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Rajdhani",
+    "files": [
+      "Rajdhani-400.ttf",
+      "Rajdhani-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Rajdhani-LICENSE.txt",
+    "npm": "@fontsource/rajdhani",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Righteous",
+    "files": [
+      "Righteous-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Righteous-LICENSE.txt",
+    "npm": "@fontsource/righteous",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Bungee",
+    "files": [
+      "Bungee-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Bungee-LICENSE.txt",
+    "npm": "@fontsource/bungee",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Press Start 2P",
+    "files": [
+      "PressStart2P-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "PressStart2P-LICENSE.txt",
+    "npm": "@fontsource/press-start-2p",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Pacifico",
+    "files": [
+      "Pacifico-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Pacifico-LICENSE.txt",
+    "npm": "@fontsource/pacifico",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Comfortaa",
+    "files": [
+      "Comfortaa-400.ttf",
+      "Comfortaa-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Comfortaa-LICENSE.txt",
+    "npm": "@fontsource/comfortaa",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "JetBrains Mono",
+    "files": [
+      "JetBrainsMono-400.ttf",
+      "JetBrainsMono-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "JetBrainsMono-LICENSE.txt",
+    "npm": "@fontsource/jetbrains-mono",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Space Grotesk",
+    "files": [
+      "SpaceGrotesk-400.ttf",
+      "SpaceGrotesk-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "SpaceGrotesk-LICENSE.txt",
+    "npm": "@fontsource/space-grotesk",
+    "npm_version": "5.3.1"
+  },
+  {
+    "family": "Quicksand",
+    "files": [
+      "Quicksand-400.ttf",
+      "Quicksand-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Quicksand-LICENSE.txt",
+    "npm": "@fontsource/quicksand",
+    "npm_version": "5.3.1"
+  }
+]

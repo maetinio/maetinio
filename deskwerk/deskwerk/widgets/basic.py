@@ -1,13 +1,15 @@
 """Beispiel-Widgets: Uhr, Datum, Text, Systemlast, Laufwerk, Bild."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import psutil
-from PySide6.QtCore import QDateTime, QLocale, Qt, QTimer
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QDateTime, QLocale, Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QWidget
 
+from .. import paths, style
 from .base import BaseWidget
 
 
@@ -41,6 +43,8 @@ class ClockWidget(TimerWidget):
         self.label = QLabel()
         self.label.setFont(self.font(self.spec.get("size", 48), bold=True))
         self.label.setAlignment(Qt.AlignCenter)
+        if self.spec.get("color"):
+            self.label.setStyleSheet(f"color: {self.spec['color']};")
         self.body.addWidget(self.label)
 
     def refresh(self) -> None:
@@ -88,9 +92,12 @@ class _Meter(QWidget):
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
         self.bar.setFixedSize(int(owner.spec.get("bar_width", 160)), 8)
+        a = owner.color("accent2", style.BLUE).name()
+        b = owner.color("accent3", style.PURPLE).name()
         self.bar.setStyleSheet(
-            "QProgressBar { background: rgba(255,255,255,40); border: none; border-radius: 4px; }"
-            f" QProgressBar::chunk {{ background: {owner.accent().name()}; border-radius: 4px; }}"
+            "QProgressBar { background: rgba(255,255,255,35); border: none; border-radius: 4px; }"
+            " QProgressBar::chunk { border-radius: 4px; background: qlineargradient("
+            f"x1:0, y1:0, x2:1, y2:0, stop:0 {a}, stop:1 {b}); }}"
         )
         self.value = QLabel()
         self.value.setFont(owner.font(10))
@@ -110,6 +117,7 @@ class SystemWidget(TimerWidget):
     def setup(self) -> None:
         head = QLabel(self.spec.get("title", "System"))
         head.setFont(self.font(12, bold=True))
+        head.setStyleSheet(f"color: {self.accent().name()};")
         self.body.addWidget(head)
         self.cpu = _Meter(self, "CPU")
         self.ram = _Meter(self, "RAM")
@@ -142,17 +150,62 @@ class DiskWidget(TimerWidget):
 
 
 class ImageWidget(BaseWidget):
+    """Bild, auf Wunsch "ausgeschnitten" (ohne Karte) und mit Link.
+
+    Freigestellte PNGs mit transparentem Hintergrund schweben dann direkt
+    auf dem Desktop. Ein Klick (ohne Verschieben) öffnet `link`: eine
+    Webadresse, eine Datei, einen Ordner oder ein Programm.
+    """
+
+    def __init__(self, spec: dict, theme: dict, **kw):
+        self.has_card = not spec.get("cutout", True)
+        super().__init__(spec, theme, **kw)
+
     def build(self) -> None:
         label = QLabel()
-        pix = QPixmap(str(Path(self.spec.get("path", "")).expanduser()))
+        label.setAlignment(Qt.AlignCenter)
+        raw = str(self.spec.get("path", ""))
+        pix = QPixmap(str(paths.resolve(raw))) if raw else QPixmap()
         if pix.isNull():
-            label.setText("Bild nicht gefunden")
+            label.setText("Bild wählen:\nRechtsklick → Einstellungen")
+            label.setStyleSheet(f"color: {style.TEXT}; background: rgba(10,10,18,185);"
+                                f" border: 1px dashed {style.PURPLE}; border-radius: 12px; padding: 14px;")
+            label.setFont(self.font(10))
         else:
-            w = int(self.spec.get("width", 0))
+            w = int(self.spec.get("width", 128))
             if w:
                 pix = pix.scaledToWidth(w, Qt.SmoothTransformation)
             label.setPixmap(pix)
+        if self.spec.get("link"):
+            self.setCursor(QCursor(Qt.PointingHandCursor))
+            self.setToolTip(self.spec.get("tooltip") or str(self.spec["link"]))
         self.body.addWidget(label)
+        if self.spec.get("caption"):
+            cap = QLabel(str(self.spec["caption"]))
+            cap.setAlignment(Qt.AlignCenter)
+            cap.setFont(self.font(self.spec.get("size", 11), bold=True))
+            cap.setStyleSheet(f"color: {self.opt('color', style.TEXT)};")
+            self.body.addWidget(cap)
+
+    def clicked(self) -> None:
+        open_link(self.spec.get("link", ""))
+
+
+def open_link(link: str) -> bool:
+    """Öffnet eine Webadresse, Datei, einen Ordner oder ein Programm."""
+    link = os.path.expandvars(str(link or "").strip())
+    if not link:
+        return False
+    if "://" in link or link.startswith(("mailto:", "www.")):
+        return QDesktopServices.openUrl(QUrl.fromUserInput(link))
+    path = Path(link).expanduser()
+    if os.name == "nt":
+        try:
+            os.startfile(str(path))  # startet Programme, öffnet Dateien und Ordner
+            return True
+        except OSError:
+            return False
+    return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 REGISTRY = {
