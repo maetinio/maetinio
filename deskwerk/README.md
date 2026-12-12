@@ -3,15 +3,25 @@
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
 dem Desktop liegen, sich mit der Maus verschieben lassen und über eine
-JSON-Datei konfiguriert werden. Version 0.1, ein erstes lauffähiges MVP.
+JSON-Datei konfiguriert werden. Version 1.0.
 
 ![Beispiel](docs/screenshot.png)
 
 *Der Screenshot stammt aus einem Linux-Testlauf (Qt-Plattform „offscreen“, die
-Widgets wurden auf einen Farbverlauf montiert). Unter Windows wurde das
-Programm noch nicht ausgeführt.*
+Widgets wurden auf einen Farbverlauf montiert).*
 
-## Starten (Windows)
+## Starten mit der fertigen EXE (Windows)
+
+Der Workflow `.github/workflows/deskwerk-windows.yml` baut bei jeder Änderung
+auf einem Windows-Server von GitHub eine `Deskwerk.exe` (PyInstaller, eine
+Datei, ohne Konsolenfenster), startet sie dort testweise und legt sie als
+Artefakt **Deskwerk-windows** ab (GitHub → Actions → letzter Lauf → Artifacts).
+ZIP entpacken, `Deskwerk.exe` doppelklicken. Python ist dafür nicht nötig.
+
+Windows SmartScreen kann beim ersten Start warnen, weil die EXE nicht signiert
+ist („Weitere Informationen“ → „Trotzdem ausführen“).
+
+## Starten aus dem Quellcode (Windows)
 
 Voraussetzung: Python 3.10 oder neuer von python.org.
 
@@ -58,7 +68,7 @@ Für alle Widgets: `opacity` (0–1), `background` (CSS-Farbe, z. B.
 
 ## Mit Windows starten
 
-Eine Verknüpfung auf `run.pyw` in den Autostart-Ordner des Benutzers legen
+Eine Verknüpfung auf `Deskwerk.exe` (oder `run.pyw`) in den Autostart-Ordner des Benutzers legen
 (`Win + R`, `shell:startup` eingeben, Verknüpfung hineinkopieren). Danach
 erscheint Deskwerk in der Windows-Liste der Autostart-Apps und lässt sich dort
 abschalten; Microsoft beschreibt diese Liste unter „Configure Startup
@@ -84,5 +94,13 @@ applications in Windows“: https://support.microsoft.com/en-us/help/4558286
   zuverlässig hinter allen Fenstern bleiben und wie sie auf `Win + D`
   reagieren, ist nicht getestet.
 - Kein Klick-durch-Modus, keine Skins mit eigenen Skripten, kein Installer.
-  Eine `.exe` lässt sich später mit PyInstaller bauen
-  (`pyinstaller --noconsole --name Deskwerk run.pyw`), auch das ist ungetestet.
+- Der automatische Test prüft nur, dass Programm und EXE unter Windows starten
+  und fünf Widgets anzeigen; Verschieben und Tray-Menü sind dort nicht
+  automatisch getestet.
+
+## Selbsttest
+
+Ist die Umgebungsvariable `DESKWERK_SELFTEST` auf einen Dateipfad gesetzt,
+schreibt Deskwerk nach drei Sekunden einen kurzen JSON-Bericht (Version,
+geladene Widgets, Anzahl sichtbarer Fenster) dorthin und beendet sich. Das
+nutzt der Windows-Workflow.
