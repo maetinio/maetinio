@@ -1,0 +1,231 @@
+[
+  {
+    "family": "Montserrat",
+    "files": [
+      "Montserrat-200.ttf",
+      "Montserrat-300.ttf",
+      "Montserrat-400.ttf",
+      "Montserrat-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Montserrat-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/montserrat@5.3.1"
+  },
+  {
+    "family": "Orbitron",
+    "files": [
+      "Orbitron-400.ttf",
+      "Orbitron-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Orbitron-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/orbitron@5.3.1"
+  },
+  {
+    "family": "Audiowide",
+    "files": [
+      "Audiowide-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Audiowide-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/audiowide@5.3.1"
+  },
+  {
+    "family": "Exo 2",
+    "files": [
+      "Exo2-200.ttf",
+      "Exo2-300.ttf",
+      "Exo2-400.ttf",
+      "Exo2-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Exo2-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/exo-2@5.3.1"
+  },
+  {
+    "family": "Rajdhani",
+    "files": [
+      "Rajdhani-300.ttf",
+      "Rajdhani-400.ttf",
+      "Rajdhani-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Rajdhani-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/rajdhani@5.3.1"
+  },
+  {
+    "family": "Space Grotesk",
+    "files": [
+      "SpaceGrotesk-300.ttf",
+      "SpaceGrotesk-400.ttf",
+      "SpaceGrotesk-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "SpaceGrotesk-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/space-grotesk@5.3.1"
+  },
+  {
+    "family": "Bebas Neue",
+    "files": [
+      "BebasNeue-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "BebasNeue-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/bebas-neue@5.3.1"
+  },
+  {
+    "family": "Righteous",
+    "files": [
+      "Righteous-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Righteous-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/righteous@5.3.1"
+  },
+  {
+    "family": "Press Start 2P",
+    "files": [
+      "PressStart2P-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "PressStart2P-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/press-start-2p@5.3.1"
+  },
+  {
+    "family": "Michroma",
+    "files": [
+      "Michroma-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Michroma-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/michroma@5.3.1"
+  },
+  {
+    "family": "Syncopate",
+    "files": [
+      "Syncopate-400.ttf",
+      "Syncopate-700.ttf"
+    ],
+    "license": "Apache-2.0",
+    "license_file": "Syncopate-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/syncopate@5.3.1"
+  },
+  {
+    "family": "Jura",
+    "files": [
+      "Jura-300.ttf",
+      "Jura-400.ttf",
+      "Jura-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Jura-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/jura@5.3.1"
+  },
+  {
+    "family": "Megrim",
+    "files": [
+      "Megrim-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Megrim-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/megrim@5.3.1"
+  },
+  {
+    "family": "Turret Road",
+    "files": [
+      "TurretRoad-200.ttf",
+      "TurretRoad-300.ttf",
+      "TurretRoad-400.ttf",
+      "TurretRoad-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "TurretRoad-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/turret-road@5.3.1"
+  },
+  {
+    "family": "Zen Dots",
+    "files": [
+      "ZenDots-400.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "ZenDots-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/zen-dots@5.3.1"
+  },
+  {
+    "family": "Oxanium",
+    "files": [
+      "Oxanium-200.ttf",
+      "Oxanium-300.ttf",
+      "Oxanium-400.ttf",
+      "Oxanium-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Oxanium-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/oxanium@5.3.1"
+  },
+  {
+    "family": "Tektur",
+    "files": [
+      "Tektur-400.ttf",
+      "Tektur-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Tektur-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/tektur@5.3.1"
+  },
+  {
+    "family": "Lexend Zetta",
+    "files": [
+      "LexendZetta-200.ttf",
+      "LexendZetta-300.ttf",
+      "LexendZetta-400.ttf",
+      "LexendZetta-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "LexendZetta-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/lexend-zetta@5.3.1"
+  },
+  {
+    "family": "Saira",
+    "files": [
+      "Saira-200.ttf",
+      "Saira-300.ttf",
+      "Saira-400.ttf",
+      "Saira-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "Saira-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/saira@5.3.1"
+  },
+  {
+    "family": "Chakra Petch",
+    "files": [
+      "ChakraPetch-300.ttf",
+      "ChakraPetch-400.ttf",
+      "ChakraPetch-700.ttf"
+    ],
+    "license": "OFL-1.1",
+    "license_file": "ChakraPetch-LICENSE.txt",
+    "source": "fonts.googleapis.com",
+    "license_from": "npm @fontsource/chakra-petch@5.3.1"
+  }
+]

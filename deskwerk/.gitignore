@@ -1,0 +1,5 @@
+ci-config.json
+selftest-*.json
+build/
+dist/
+*.spec

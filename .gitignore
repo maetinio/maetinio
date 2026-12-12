@@ -1,3 +1,5 @@
 # Erzeugt von build-netlify.py
 dist/
 *.zip
+__pycache__/
+*.pyc

@@ -1,0 +1,262 @@
+"""Widgets "Großer Tag" und "Musik"."""
+from __future__ import annotations
+
+import time
+
+from PySide6.QtCore import QDateTime, QLocale, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap, QPolygonF
+from PySide6.QtCore import QPointF
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QToolButton, QVBoxLayout, QWidget
+
+from .. import style
+from .base import BaseWidget
+
+WEIGHTS = {"thin": QFont.Thin, "extralight": QFont.ExtraLight, "light": QFont.Light,
+           "regular": QFont.Normal, "bold": QFont.Bold}
+
+
+def styled_font(owner: BaseWidget, size: float, weight: str = "regular",
+                spacing: float = 0.0, family: str | None = None) -> QFont:
+    f = QFont(family or owner.opt("font", "Montserrat"))
+    f.setPixelSize(max(1, int(size)))
+    f.setWeight(WEIGHTS.get(weight, QFont.Normal))
+    if spacing:
+        f.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
+    return f
+
+
+class DayWidget(BaseWidget):
+    """Großer Wochentag mit weitem Zeichenabstand, darunter Datum und Uhrzeit."""
+
+    def __init__(self, spec: dict, theme: dict, **kw):
+        self.has_card = not spec.get("cutout", True)
+        super().__init__(spec, theme, **kw)
+
+    def build(self) -> None:
+        self.locale = QLocale(self.spec.get("locale", "de_DE"))
+        size = float(self.spec.get("size", 64))
+        family = self.opt("font", "Lexend Zetta")
+        weight = self.spec.get("weight", "extralight")
+        color = self.opt("color", style.TEXT)
+        self.day = QLabel()
+        self.day.setFont(styled_font(self, size, weight, size * float(self.spec.get("spacing", 0.45)), family))
+        self.date = QLabel()
+        self.date.setFont(styled_font(self, size * 0.2, "regular", size * 0.06,
+                                      self.spec.get("small_font", "Montserrat")))
+        self.clock = QLabel()
+        self.clock.setFont(styled_font(self, size * 0.2, "regular", size * 0.05,
+                                       self.spec.get("small_font", "Montserrat")))
+        for lab in (self.day, self.date, self.clock):
+            lab.setAlignment(Qt.AlignCenter)
+            lab.setStyleSheet(f"color: {color}; background: transparent;")
+        self.date.setStyleSheet(f"color: {self.spec.get('date_color', color)}; background: transparent;")
+        self.clock.setStyleSheet(f"color: {self.spec.get('time_color', self.opt('accent', style.YELLOW))};"
+                                 " background: transparent;")
+        self.body.setSpacing(int(size * 0.12))
+        self.body.addWidget(self.day)
+        if self.spec.get("show_date", True):
+            self.body.addWidget(self.date)
+        if self.spec.get("show_time", True):
+            self.body.addWidget(self.clock)
+        self.refresh()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(1000)
+
+    def refresh(self) -> None:
+        now = QDateTime.currentDateTime()
+        day = self.locale.toString(now, "dddd").upper()
+        if self.spec.get("lambda_a", True):
+            day = day.replace("A", "Λ")  # A ohne Querstrich, wie auf vielen Desktop-Setups
+        self.day.setText(day)
+        self.date.setText(self.locale.toString(now, self.spec.get("date_format", "d. MMMM, yyyy")).upper())
+        t = now.toString(self.spec.get("time_format", "HH:mm"))
+        self.clock.setText(f"—  {t}  —" if self.spec.get("time_dashes", True) else t)
+        self.adjustSize()
+
+    def stop(self) -> None:
+        self.timer.stop()
+
+
+def _icon(kind: str, color: QColor, size: int = 40) -> QIcon:
+    pix = QPixmap(size, size)
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(color)
+    s = size / 40
+    if kind == "play":
+        p.drawPolygon(QPolygonF([QPointF(13 * s, 9 * s), QPointF(31 * s, 20 * s), QPointF(13 * s, 31 * s)]))
+    elif kind == "pause":
+        p.drawRoundedRect(QRectF(12 * s, 9 * s, 6 * s, 22 * s), 2 * s, 2 * s)
+        p.drawRoundedRect(QRectF(22 * s, 9 * s, 6 * s, 22 * s), 2 * s, 2 * s)
+    else:
+        flip = kind == "previous"
+
+        def x(v: float) -> float:
+            return (40 - v) * s if flip else v * s
+        p.drawPolygon(QPolygonF([QPointF(x(9), 11 * s), QPointF(x(22), 20 * s), QPointF(x(9), 29 * s)]))
+        p.drawPolygon(QPolygonF([QPointF(x(19), 11 * s), QPointF(x(32), 20 * s), QPointF(x(19), 29 * s)]))
+        p.drawRoundedRect(QRectF(min(x(31), x(34)), 11 * s, 3 * s, 18 * s), 1, 1)
+    p.end()
+    return QIcon(pix)
+
+
+class MediaWidget(BaseWidget):
+    """Zeigt und steuert die laufende Wiedergabe (Windows-Mediensteuerung)."""
+
+    def build(self) -> None:
+        from ..media import MediaBackend
+        self.backend = MediaBackend.instance()
+        cover_size = int(self.spec.get("cover", 64))
+        width = int(self.spec.get("width", 300))
+        self.text_color = self.opt("color", style.TEXT)
+
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        self.cover = QLabel()
+        self.cover.setFixedSize(cover_size, cover_size)
+        top.addWidget(self.cover)
+        info = QVBoxLayout()
+        info.setSpacing(2)
+        self.title = QLabel()
+        self.title.setFont(self.font(self.spec.get("size", 11), bold=True))
+        self.artist = QLabel()
+        self.artist.setFont(self.font(float(self.spec.get("size", 11)) - 1.5))
+        self.artist.setStyleSheet(f"color: {self.opt('accent', style.YELLOW)};")
+        info.addStretch(1)
+        info.addWidget(self.title)
+        info.addWidget(self.artist)
+        info.addStretch(1)
+        top.addLayout(info, 1)
+        self.body.addLayout(top)
+
+        a = self.color("accent2", style.BLUE).name()
+        b = self.color("accent3", style.PURPLE).name()
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(4)
+        self.bar.setStyleSheet(
+            "QProgressBar { background: rgba(255,255,255,35); border: none; border-radius: 2px; }"
+            " QProgressBar::chunk { border-radius: 2px; background: qlineargradient("
+            f"x1:0, y1:0, x2:1, y2:0, stop:0 {a}, stop:1 {b}); }}")
+        self.body.addWidget(self.bar)
+        times = QHBoxLayout()
+        self.pos_label = QLabel("0:00")
+        self.len_label = QLabel("0:00")
+        for lab in (self.pos_label, self.len_label):
+            lab.setFont(self.font(8))
+            lab.setStyleSheet(f"color: {style.MUTED};")
+        times.addWidget(self.pos_label)
+        times.addStretch(1)
+        times.addWidget(self.len_label)
+        self.body.addLayout(times)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(14)
+        controls.addStretch(1)
+        icon_col = QColor(self.text_color)
+        self.btn_prev = self._button(_icon("previous", icon_col), "Zurück", lambda: self.backend.command("previous"))
+        self.btn_play = self._button(_icon("play", QColor(style.BLACK)), "Play/Pause",
+                                     lambda: self.backend.command("toggle"), primary=True)
+        self.btn_next = self._button(_icon("next", icon_col), "Weiter", lambda: self.backend.command("next"))
+        for btn in (self.btn_prev, self.btn_play, self.btn_next):
+            controls.addWidget(btn)
+        controls.addStretch(1)
+        self.body.addLayout(controls)
+
+        self.card.setFixedWidth(width)
+        self._title_width = width - cover_size - 12 - 2 * int(self.spec.get("padding", 14))
+        self.state: dict = {}
+        self.backend.updated.connect(self.on_state)
+        self.on_state(self.backend.state)
+        self.tick = QTimer(self)
+        self.tick.timeout.connect(self._update_progress)
+        self.tick.start(500)
+
+    def _button(self, icon: QIcon, tip: str, slot, primary: bool = False) -> QToolButton:
+        b = QToolButton()
+        b.setIcon(icon)
+        b.setToolTip(tip)
+        b.setCursor(Qt.PointingHandCursor)
+        size = 38 if primary else 30
+        b.setFixedSize(size, size)
+        b.setIconSize(QSize(size - 12, size - 12) if primary else QSize(22, 22))
+        bg = style.YELLOW if primary else "transparent"
+        b.setStyleSheet(f"QToolButton {{ background: {bg}; border: none; border-radius: {size // 2}px; }}"
+                        f" QToolButton:hover {{ background: {'#FFE07A' if primary else 'rgba(255,255,255,30)'}; }}")
+        b.clicked.connect(slot)
+        return b
+
+    def _elide(self, label: QLabel, text: str) -> None:
+        label.setText(label.fontMetrics().elidedText(text, Qt.ElideRight, self._title_width))
+        label.setToolTip(text)
+
+    def on_state(self, state: dict) -> None:
+        self.state = state
+        if not state.get("available"):
+            self._elide(self.title, "Musik-Player")
+            self._elide(self.artist, "Nur unter Windows verfügbar" if state.get("error") == "nur unter Windows"
+                        else "Mediensteuerung nicht verfügbar")
+        elif not state.get("active"):
+            self._elide(self.title, "Keine Wiedergabe")
+            self._elide(self.artist, "Starte Musik in Spotify, im Browser …")
+        else:
+            self._elide(self.title, state.get("title") or "Unbekannter Titel")
+            self._elide(self.artist, state.get("artist") or state.get("app", ""))
+        self.btn_play.setIcon(_icon("pause" if state.get("playing") else "play", QColor(style.BLACK)))
+        self._set_cover(state.get("thumbnail") or b"")
+        self._update_progress()
+
+    def _set_cover(self, data: bytes) -> None:
+        size = self.cover.width()
+        out = QPixmap(size, size)
+        out.fill(Qt.transparent)
+        p = QPainter(out)
+        p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, size, size), 10, 10)
+        p.setClipPath(path)
+        src = QPixmap()
+        if data and src.loadFromData(data):
+            src = src.scaled(size, size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            p.drawPixmap((size - src.width()) // 2, (size - src.height()) // 2, src)
+        else:
+            from PySide6.QtGui import QLinearGradient
+            g = QLinearGradient(0, 0, size, size)
+            g.setColorAt(0, QColor(style.BLUE))
+            g.setColorAt(1, QColor(style.PURPLE))
+            p.fillRect(out.rect(), g)
+            p.setPen(QColor(style.YELLOW))
+            f = QFont("Montserrat")
+            f.setPixelSize(int(size * 0.45))
+            f.setBold(True)
+            p.setFont(f)
+            p.drawText(out.rect(), Qt.AlignCenter, "♪")
+        p.end()
+        self.cover.setPixmap(out)
+
+    def _update_progress(self) -> None:
+        s = self.state
+        dur = float(s.get("duration") or 0)
+        pos = float(s.get("position") or 0)
+        if s.get("playing") and s.get("updated"):
+            pos += max(0.0, time.time() - float(s["updated"]))
+        pos = min(pos, dur) if dur else 0.0
+        self.bar.setValue(int(pos / dur * 1000) if dur else 0)
+        self.pos_label.setText(_fmt(pos))
+        self.len_label.setText(_fmt(dur))
+
+    def stop(self) -> None:
+        self.tick.stop()
+        try:
+            self.backend.updated.disconnect(self.on_state)
+        except (RuntimeError, TypeError):
+            pass
+
+
+def _fmt(sec: float) -> str:
+    sec = int(sec)
+    return f"{sec // 60}:{sec % 60:02d}"
