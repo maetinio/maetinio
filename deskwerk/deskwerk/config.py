@@ -4,12 +4,15 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
+from .energy import APP_DEFAULTS
 from .style import WIDGET_THEME
 
 DEFAULT_CONFIG = {
-    "version": 3,
+    "version": 4,
+    "app": dict(APP_DEFAULTS),
     "theme": dict(WIDGET_THEME),
     "widgets": [
         {"type": "clock", "x": 80, "y": 80, "format": "HH:mm", "seconds": True,
@@ -66,10 +69,18 @@ def load(path: Path) -> dict:
     data.setdefault("widgets", [])
     changed = _migrate_from_1_0(data)
     changed = _migrate_to_3(data) or changed
+    changed = _migrate_to_4(data) or changed
     if changed:
         save(path, data)
     for key, value in DEFAULT_CONFIG["theme"].items():
         data["theme"].setdefault(key, value)
+    data.setdefault("app", {})
+    for key, value in APP_DEFAULTS.items():
+        data["app"].setdefault(key, value)
+    from .background import DEFAULTS as BG_DEFAULTS
+    data.setdefault("background", {})
+    for key, value in BG_DEFAULTS.items():
+        data["background"].setdefault(key, list(value) if isinstance(value, list) else value)
     data.setdefault("widgets", [])
     return data
 
@@ -109,12 +120,36 @@ def _migrate_to_3(data: dict) -> bool:
     return True
 
 
+_OLD_BACKGROUND = "rgba(10, 10, 18, 185)"
+
+
+def _migrate_to_4(data: dict) -> bool:
+    """Stufe 1: Programm-Einstellungen anlegen; unveränderten Kartenhintergrund
+    von 185 auf 215 Deckkraft heben (Lesbarkeit nach WCAG AA)."""
+    if int(data.get("version") or 0) >= 4:
+        return False
+    data.setdefault("app", dict(APP_DEFAULTS))
+    if data["theme"].get("background") == _OLD_BACKGROUND:
+        data["theme"]["background"] = WIDGET_THEME["background"]
+    data["version"] = 4
+    return True
+
+
 def save(path: Path, data: dict) -> None:
     tmp = path.with_suffix(".tmp")
     with tmp.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
-    os.replace(tmp, path)
+    # Unter Windows kann die Zieldatei kurz von einem anderen Prozess geöffnet sein
+    # (in der CI beobachtet: WinError 5). Dann kurz warten und erneut versuchen.
+    for attempt in range(20):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
 
 
 def resolve_path(argv: list[str]) -> Path:

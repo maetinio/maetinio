@@ -20,7 +20,7 @@ WIDGET_THEME = {
     "accent": YELLOW,
     "accent2": BLUE,
     "accent3": PURPLE,
-    "background": "rgba(10, 10, 18, 185)",
+    "background": "rgba(10, 10, 18, 215)",  # 215 statt 185: Texte erreichen WCAG AA auch auf weißem Hintergrundbild
     "border": "rgba(155, 92, 255, 150)",
     "radius": 16,
 }
@@ -38,6 +38,28 @@ def parse_color(value: str | None, fallback: str = TEXT) -> QColor:
         return QColor(r, g, b, max(0, min(255, alpha)))
     c = QColor(value)
     return c if c.isValid() else QColor(fallback)
+
+
+def relative_luminance(c: QColor) -> float:
+    """Relative Leuchtdichte nach WCAG 2.2 (sRGB)."""
+    def lin(v: int) -> float:
+        v = v / 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * lin(c.red()) + 0.7152 * lin(c.green()) + 0.0722 * lin(c.blue())
+
+
+def contrast_ratio(a: QColor, b: QColor) -> float:
+    """Kontrastverhältnis nach WCAG 2.2, 1 bis 21."""
+    la, lb = sorted((relative_luminance(a), relative_luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def over(top: QColor, bottom: QColor) -> QColor:
+    """Halbtransparente Farbe auf einen deckenden Untergrund rechnen."""
+    a = top.alpha() / 255
+    return QColor(round(top.red() * a + bottom.red() * (1 - a)),
+                  round(top.green() * a + bottom.green() * (1 - a)),
+                  round(top.blue() * a + bottom.blue() * (1 - a)))
 
 
 def css(c: QColor) -> str:
@@ -69,8 +91,8 @@ QPushButton#primary, QToolButton#primary {{ background: {YELLOW}; color: {BLACK}
 QPushButton#primary:hover, QToolButton#primary:hover {{ background: #FFE07A; }}
 QPushButton#danger {{ color: #FF7A9A; }}
 QPushButton#swatch {{ min-width: 46px; max-width: 46px; min-height: 22px; border: 2px solid #2E2E4A; }}
-QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {{ background: {PANEL2}; border: 1px solid #2E2E4A; border-radius: 8px; padding: 6px 8px; selection-background-color: {PURPLE}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: {YELLOW}; }}
+QLineEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{ background: {PANEL2}; border: 1px solid #2E2E4A; border-radius: 8px; padding: 6px 8px; selection-background-color: {PURPLE}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {YELLOW}; }}
 QComboBox QAbstractItemView {{ background: {PANEL2}; border: 1px solid {PURPLE}; selection-background-color: {BLUE}; }}
 QSlider::groove:horizontal {{ height: 6px; background: #2E2E4A; border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {BLUE}, stop:1 {PURPLE}); border-radius: 3px; }}

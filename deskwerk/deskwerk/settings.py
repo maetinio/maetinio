@@ -8,12 +8,12 @@ from typing import Callable
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton,
     QScrollArea, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import config, paths, style
+from . import autostart, config, paths, style
 
 THEME_DEFAULT = "(Design-Standard)"
 
@@ -95,7 +95,9 @@ class SettingsWindow(QWidget):
         self.setStyleSheet(style.SETTINGS_QSS)
         self.resize(920, 640)
         self._save_timer = QTimer(self, singleShot=True, interval=350)
-        self._save_timer.timeout.connect(lambda: self.ctl.apply(rebuild=True))
+        self._save_timer.timeout.connect(self._flush)
+        self._dirty: list[dict] = []      # geänderte Widgets: nur diese neu aufbauen
+        self._theme_dirty = False         # Design geändert: alle neu aufbauen
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 18, 22, 18)
@@ -125,6 +127,8 @@ class SettingsWindow(QWidget):
         root.addWidget(tabs, 1)
         tabs.addTab(self._build_widgets_tab(), "WIDGETS")
         tabs.addTab(self._build_design_tab(), "DESIGN")
+        tabs.addTab(self._build_background_tab(), "HINTERGRUND")
+        tabs.addTab(self._build_general_tab(), "ALLGEMEIN")
         self.refresh()
 
     # ------------------------------------------------------------------ Tabs
@@ -186,6 +190,257 @@ class SettingsWindow(QWidget):
         self.design_form = form
         return page
 
+    def _build_general_tab(self) -> QWidget:
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 12, 0, 0)
+        panel = QFrame()
+        panel.setObjectName("panel")
+        outer.addWidget(panel)
+        outer.addStretch(1)
+        form = QFormLayout(panel)
+        form.setContentsMargins(20, 16, 20, 16)
+        form.setSpacing(12)
+        app = self.ctl.data["app"]
+
+        def section(text: str) -> None:
+            lab = QLabel(text)
+            lab.setObjectName("section")
+            form.addRow(lab)
+
+        def app_check(key: str, text: str) -> QCheckBox:
+            box = QCheckBox(text)
+            box.setChecked(bool(app.get(key)))
+
+            def _set(v: bool) -> None:
+                self.ctl.data["app"][key] = bool(v)
+                self.ctl.apply_app_settings()
+            box.toggled.connect(_set)
+            return box
+
+        section("START")
+        self.autostart_box = QCheckBox("Deskwerk mit Windows starten")
+        self.autostart_box.setEnabled(autostart.supported())
+        self.autostart_box.setChecked(autostart.is_enabled())
+        self.autostart_box.toggled.connect(self._toggle_autostart)
+        form.addRow("", self.autostart_box)
+        if not autostart.supported():
+            form.addRow("", self._hint("Nur unter Windows verfügbar."))
+
+        section("SICHTBARKEIT")
+        self.hotkey_edit = QLineEdit(str(app.get("peek_hotkey", "")))
+        self.hotkey_edit.setPlaceholderText("z. B. Ctrl+Alt+W")
+        self.hotkey_edit.editingFinished.connect(self._set_hotkey)
+        peek_now = QPushButton("Jetzt nach vorn holen")
+        peek_now.clicked.connect(self.ctl.peek)
+        form.addRow("Tastenkürzel", self._row(self.hotkey_edit, peek_now))
+        self.hotkey_status = self._hint("")
+        form.addRow("", self.hotkey_status)
+        secs = QSpinBox()
+        secs.setRange(1, 60)
+        secs.setSuffix(" s")
+        secs.setValue(int(app.get("peek_seconds", 5)))
+
+        def _secs(v: int) -> None:
+            self.ctl.data["app"]["peek_seconds"] = int(v)
+            self.ctl.apply_app_settings()
+        secs.valueChanged.connect(_secs)
+        form.addRow("Im Vordergrund für", secs)
+        form.addRow("", app_check("desktop_raise", "Widgets zeigen, sobald der Desktop im Vordergrund ist (z. B. nach Win+D)"))
+
+        section("ENERGIE")
+        form.addRow("", app_check("pause_fullscreen", "Pausieren bei Vollbild, Präsentation und gesperrtem Bildschirm"))
+        form.addRow("", app_check("save_battery", "Im Akkubetrieb sparen (Messwerte und Musik seltener abfragen)"))
+        self.energy_status = self._hint("")
+        form.addRow("", self.energy_status)
+        self._status_timer = QTimer(self, interval=1000)
+        self._status_timer.timeout.connect(self._update_status)
+        self._status_timer.start()
+        self._update_status()
+        return page
+
+    def _build_background_tab(self) -> QWidget:
+        from . import background
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 12, 0, 0)
+        panel = QFrame()
+        panel.setObjectName("panel")
+        outer.addWidget(panel)
+        outer.addStretch(1)
+        form = QFormLayout(panel)
+        form.setContentsMargins(20, 16, 20, 16)
+        form.setSpacing(12)
+        bg = self.ctl.data["background"]
+
+        def section(text: str) -> None:
+            lab = QLabel(text)
+            lab.setObjectName("section")
+            form.addRow(lab)
+
+        section("ART")
+        self.bg_mode = QComboBox()
+        for key, label in (("off", "Aus (normales Windows-Hintergrundbild)"),
+                           ("slideshow", "Diashow: wechselnde Bilder"),
+                           ("video", "Video als Live-Hintergrund")):
+            self.bg_mode.addItem(label, key)
+        self.bg_mode.setCurrentIndex(max(self.bg_mode.findData(bg.get("mode", "off")), 0))
+        self.bg_mode.currentIndexChanged.connect(self._bg_mode_changed)
+        form.addRow("Hintergrund", self.bg_mode)
+
+        section("DIASHOW")
+        self.bg_list = QListWidget()
+        self.bg_list.setFixedHeight(130)
+        self.bg_list.setTextElideMode(Qt.ElideMiddle)
+        form.addRow("Bilder", self.bg_list)
+        add = QPushButton("Bilder hinzufügen …")
+        add.setObjectName("primary")
+        add.clicked.connect(self._bg_add_images)
+        rm = QPushButton("Entfernen")
+        rm.setObjectName("danger")
+        rm.clicked.connect(self._bg_remove_image)
+        nxt = QPushButton("Nächstes Bild jetzt")
+        nxt.clicked.connect(self._bg_next)
+        form.addRow("", self._row(add, rm, nxt))
+        self.bg_hours = QDoubleSpinBox()
+        self.bg_hours.setRange(0.25, 168)
+        self.bg_hours.setSingleStep(0.25)
+        self.bg_hours.setDecimals(2)
+        self.bg_hours.setSuffix(" Std.")
+        self.bg_hours.setValue(float(bg.get("interval_hours", 1.0)))
+        self.bg_hours.valueChanged.connect(lambda v: self._bg_set("interval_hours", float(v)))
+        form.addRow("Wechsel alle", self.bg_hours)
+        shuffle = QCheckBox("Zufällige Reihenfolge")
+        shuffle.setChecked(bool(bg.get("shuffle")))
+        shuffle.toggled.connect(lambda v: self._bg_set("shuffle", bool(v)))
+        form.addRow("", shuffle)
+        self.bg_next_label = self._hint("")
+        form.addRow("", self.bg_next_label)
+
+        section("VIDEO")
+        self.bg_video = QLineEdit(str(bg.get("video", "")))
+        self.bg_video.setPlaceholderText("MP4, MKV, WEBM …")
+        self.bg_video.setReadOnly(True)
+        pick = QPushButton("Video wählen …")
+        pick.setObjectName("primary")
+        pick.clicked.connect(self._bg_pick_video)
+        form.addRow("Datei", self._row(self.bg_video, pick))
+        fps = QSpinBox()
+        fps.setRange(5, 60)
+        fps.setSuffix(" Bilder/s")
+        fps.setValue(int(bg.get("video_fps", 30)))
+        fps.valueChanged.connect(lambda v: self._bg_set("video_fps", int(v), restart=True))
+        form.addRow("Höchstens", fps)
+        batt = QCheckBox("Im Akkubetrieb anhalten")
+        batt.setChecked(bool(bg.get("video_pause_battery", True)))
+        batt.toggled.connect(lambda v: self._bg_set("video_pause_battery", bool(v)))
+        form.addRow("", batt)
+        form.addRow("", self._hint("Das Video läuft stumm in Endlosschleife hinter den Desktop-Symbolen und hält "
+                                   "bei Vollbild-Programmen und gesperrtem Bildschirm an."))
+        if not background.winapi.IS_WINDOWS:
+            form.addRow("", self._hint("Diashow und Video funktionieren nur unter Windows."))
+        self._bg_refresh()
+        return page
+
+    def _bg_refresh(self) -> None:
+        from . import background
+        bg = self.ctl.data["background"]
+        self.bg_list.clear()
+        for p in bg.get("images", []):
+            self.bg_list.addItem(os.path.basename(p))
+        if bg.get("mode") == "slideshow" and bg.get("last_change"):
+            import time
+            secs = background.seconds_until_next(time.time(), float(bg["last_change"]), bg.get("interval_hours", 1))
+            self.bg_next_label.setText(f"Nächster Wechsel in etwa {secs / 3600:.1f} Stunden.")
+        else:
+            self.bg_next_label.setText(f"{len(bg.get('images', []))} Bilder in der Diashow.")
+
+    def _bg_set(self, key: str, value, restart: bool = False) -> None:
+        self.ctl.data["background"][key] = value
+        if restart and self.ctl.video is not None:
+            self.ctl.video.stop()
+            self.ctl.video = None
+        self.ctl._save()
+        self.ctl.apply_background()
+        self._bg_refresh()
+
+    def _bg_mode_changed(self, _i: int) -> None:
+        self._bg_set("mode", self.bg_mode.currentData())
+
+    def _bg_add_images(self) -> None:
+        from . import background
+        files, _ = QFileDialog.getOpenFileNames(self, "Bilder für die Diashow", os.path.expanduser("~"),
+                                                background.IMAGE_FILTER)
+        if files:
+            new = background.import_images(files, self.ctl.background_dir)
+            imgs = self.ctl.data["background"].setdefault("images", [])
+            imgs += [p for p in new if p not in imgs]
+            if self.ctl.data["background"].get("mode") == "off":
+                self.bg_mode.setCurrentIndex(self.bg_mode.findData("slideshow"))
+            self._bg_set("images", imgs)
+
+    def _bg_remove_image(self) -> None:
+        row = self.bg_list.currentRow()
+        imgs = self.ctl.data["background"].get("images", [])
+        if 0 <= row < len(imgs):
+            del imgs[row]
+            self._bg_set("images", imgs)
+
+    def _bg_next(self) -> None:
+        if self.ctl.slideshow is not None:
+            self.ctl.slideshow.next_now()
+        self._bg_refresh()
+
+    def _bg_pick_video(self) -> None:
+        from . import background
+        fn, _ = QFileDialog.getOpenFileName(self, "Video als Hintergrund", os.path.expanduser("~"),
+                                            background.VIDEO_FILTER)
+        if fn:
+            self.bg_video.setText(os.path.normpath(fn))
+            self.ctl.data["background"]["video"] = os.path.normpath(fn)
+            self.bg_mode.setCurrentIndex(self.bg_mode.findData("video"))
+            self._bg_set("video", os.path.normpath(fn), restart=True)
+
+    def _hint(self, text: str) -> QLabel:
+        lab = QLabel(text)
+        lab.setObjectName("subtitle")
+        lab.setWordWrap(True)
+        return lab
+
+    def _toggle_autostart(self, on: bool) -> None:
+        default = config.default_config_path()
+        cfg = None if self.ctl.path == default else self.ctl.path
+        try:
+            autostart.enable(cfg) if on else autostart.disable()
+        except OSError as exc:
+            self.autostart_box.blockSignals(True)
+            self.autostart_box.setChecked(autostart.is_enabled())
+            self.autostart_box.blockSignals(False)
+            self.energy_status.setText(f"Autostart konnte nicht geändert werden: {exc}")
+
+    def _set_hotkey(self) -> None:
+        text = self.hotkey_edit.text().strip()
+        if text == self.ctl.data["app"].get("peek_hotkey", ""):
+            return
+        self.ctl.data["app"]["peek_hotkey"] = text
+        self.ctl.apply_app_settings()
+        self._update_status()
+
+    def _update_status(self) -> None:
+        hk = self.ctl.hotkey
+        if not self.ctl.data["app"].get("peek_hotkey"):
+            self.hotkey_status.setText("Kein Tastenkürzel gesetzt. Das Tray-Menü holt die Widgets ebenfalls nach vorn.")
+        elif hk.registered:
+            self.hotkey_status.setText("Tastenkürzel aktiv.")
+        else:
+            self.hotkey_status.setText(f"Tastenkürzel nicht aktiv: {hk.error or 'unbekannter Grund'}")
+        if self.ctl.paused:
+            self.energy_status.setText(f"Pausiert: {self.ctl.pause_reason}")
+        elif self.ctl.saving:
+            self.energy_status.setText("Sparmodus aktiv (Akkubetrieb).")
+        else:
+            self.energy_status.setText("Widgets laufen normal.")
+
     # -------------------------------------------------------------- Inhalte
     @property
     def widgets(self) -> list[dict]:
@@ -227,20 +482,32 @@ class SettingsWindow(QWidget):
             self.list.blockSignals(True)
             self.list.item(row).setText(self._label(self.widgets[row]))
             self.list.blockSignals(False)
+            spec = self.widgets[row]
+            if all(spec is not d for d in self._dirty):
+                self._dirty.append(spec)
         self._save_timer.start()
+
+    def _flush(self) -> None:
+        """Gesammelte Änderungen speichern und nur Betroffenes neu zeichnen."""
+        specs, self._dirty = self._dirty, []
+        if self._theme_dirty:
+            self._theme_dirty = False
+            self.ctl.apply(rebuild=True)
+        else:
+            self.ctl.apply(specs=specs)
 
     # ------------------------------------------------------------ Aktionen
     def _item_toggled(self, item: QListWidgetItem) -> None:
         row = self.list.row(item)
         self.widgets[row]["enabled"] = item.checkState() == Qt.Checked
-        self.ctl.apply(rebuild=True)
+        self.ctl.apply(specs=[self.widgets[row]])
 
     def _add(self, kind: str) -> None:
         spec = copy.deepcopy(config.NEW_WIDGET[kind])
         n = len(self.widgets)
         spec.update({"x": 160 + 30 * (n % 10), "y": 160 + 30 * (n % 10), "enabled": True})
         self.widgets.append(spec)
-        self.ctl.apply(rebuild=True)
+        self.ctl.apply(specs=[spec])
         self.refresh()
         self.list.setCurrentRow(len(self.widgets) - 1)
 
@@ -251,22 +518,24 @@ class SettingsWindow(QWidget):
             spec["x"] = int(spec.get("x", 100)) + 30
             spec["y"] = int(spec.get("y", 100)) + 30
             self.widgets.insert(row + 1, spec)
-            self.ctl.apply(rebuild=True)
+            self.ctl.apply(specs=[spec])
             self.refresh()
             self.list.setCurrentRow(row + 1)
 
     def _remove(self) -> None:
         row = self.list.currentRow()
         if 0 <= row < len(self.widgets):
-            del self.widgets[row]
-            self.ctl.apply(rebuild=True)
+            spec = self.widgets.pop(row)
+            self.ctl.apply(specs=[spec])
             self.refresh()
 
     def _lock_all(self) -> None:
         value = not all(s.get("locked") for s in self.widgets)
         for s in self.widgets:
             s["locked"] = value
-        self.ctl.apply(rebuild=True)
+        self.ctl.apply()
+        for w in self.ctl.widgets:
+            w._update_lock_button()
         self.refresh()
 
     # --------------------------------------------------------- Widget-Editor
@@ -475,6 +744,7 @@ class SettingsWindow(QWidget):
         def set_theme(key):
             def _set(v):
                 theme[key] = v
+                self._theme_dirty = True
                 self._save_timer.start()
             return _set
 
@@ -518,7 +788,7 @@ class SettingsWindow(QWidget):
     def closeEvent(self, event) -> None:
         if self._save_timer.isActive():
             self._save_timer.stop()
-            self.ctl.apply(rebuild=True)
+            self._flush()
         super().closeEvent(event)
 
 
