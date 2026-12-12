@@ -38,15 +38,6 @@ jobs:
           if (-not $r.media_available) { throw "Mediensteuerung nicht verfügbar: $($r.media_error)" }
           if (-not $r.settings_visible -or $r.settings_rows -ne 9) { throw "Einstellungsfenster fehlerhaft" }
 
-      - name: Musik-Widget mit echter Wiedergabe testen
-        continue-on-error: true
-        run: |
-          python -m pip install winrt-Windows.Media.Playback winrt-Windows.Media.Core winrt-Windows.Media
-          python tools\media_e2e.py "$PWD\media-e2e.json"
-          $m = Get-Content media-e2e.json | ConvertFrom-Json
-          if ($m.seen_title -ne "Deskwerk Testtitel") { throw "Titel nicht erkannt: $($m.seen_title)" }
-          if ($m.playing_before -ne $true -or $m.playing_after_toggle -ne $false) { throw "Play/Pause nicht angekommen" }
-
       - name: EXE bauen
         run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
 

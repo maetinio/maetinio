@@ -1,4 +1,10 @@
-"""Ende-zu-Ende-Test des Musik-Widgets auf einem Windows-Rechner (CI).
+"""Ende-zu-Ende-Test des Musik-Widgets auf einem Windows-PC.
+
+Auf den Windows-Servern von GitHub Actions läuft er nicht: dort bricht die
+Wiedergabe mit MediaPlayerError 4 (SourceNotSupported) ab, vermutlich weil
+Windows Server ohne Media Foundation kommt. Auf einem normalen Windows-PC:
+`pip install winrt-Windows.Media.Playback winrt-Windows.Media.Core winrt-Windows.Media`
+und dann `python tools/media_e2e.py ergebnis.json`.
 
 Startet über Windows.Media.Playback eine eigene Wiedergabe mit bekanntem
 Titel, prüft dann, ob Deskwerks MediaBackend genau diesen Titel sieht und ob

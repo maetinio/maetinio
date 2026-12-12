@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "theme": {
     "font": "Montserrat",
     "color": "#F4F4FA",
@@ -64,6 +64,21 @@
       "cutout": true,
       "link": "https://www.google.com",
       "caption": "Web"
+    },
+    {
+      "type": "bigday",
+      "x": 820,
+      "y": 140,
+      "size": 56,
+      "cutout": true,
+      "font": "Lexend Zetta",
+      "weight": "extralight"
+    },
+    {
+      "type": "media",
+      "x": 900,
+      "y": 420,
+      "width": 300
     }
   ]
 }

@@ -3,7 +3,7 @@
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
 dem Desktop liegen, sich mit der Maus verschieben lassen und über eine
-JSON-Datei konfiguriert werden. Version 1.1.
+JSON-Datei konfiguriert werden. Version 1.2.
 
 ![Beispiel](docs/screenshot.png)
 
@@ -59,15 +59,40 @@ Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
   alle sperren, Konfigurationsdatei öffnen, neu laden, beenden.
 - Wer die JSON-Datei von Hand ändert: Speichern lädt alle Widgets neu.
 
+## Großer Tag
+
+Widget-Typ „Großer Tag“: der Wochentag in Großbuchstaben mit weitem
+Zeichenabstand, darunter Datum und Uhrzeit, frei schwebend ohne Karte.
+Standard ist Lexend Zetta in einem extra dünnen Schnitt; das A wird ohne
+Querstrich gezeigt (als griechisches Λ). Schrift, Stärke, Abstand, Formate und
+Farben lassen sich in den Einstellungen ändern.
+
+## Musik
+
+Widget-Typ „Musik“: Cover, Titel, Interpret, Fortschritt sowie Zurück,
+Play/Pause und Weiter für das, was gerade läuft. Deskwerk nutzt dafür die
+Windows-Mediensteuerung (`GlobalSystemMediaTransportControlsSessionManager`),
+über die sich Player wie Spotify oder Browser bei Windows anmelden – die
+gleiche Quelle, aus der Windows die Medienanzeige bei den Lautstärketasten
+füllt. Zugriff aus Python über die pywinrt-Pakete
+(https://github.com/pywinrt/pywinrt).
+
+Getestet ist bisher nur, dass die Schnittstelle auf Windows erreichbar ist.
+Eine echte Wiedergabe ließ sich auf den GitHub-Servern nicht starten (siehe
+`tools/media_e2e.py`); ob Titel und Cover von Spotify & Co. ankommen, muss sich
+auf einem echten PC zeigen.
+
 ## Schriften
 
-20 Schriften werden mitgeliefert und stehen in jeder Schriftauswahl:
-Audiowide, Bebas Neue, Bungee, Comfortaa, Exo 2, Inter, JetBrains Mono, Lato,
-Montserrat, Nunito, Orbitron, Oswald, Pacifico, Poppins, Press Start 2P,
-Quicksand, Rajdhani, Raleway, Righteous, Space Grotesk.
+20 Schriften werden mitgeliefert und stehen in jeder Schriftauswahl, mit
+Schwerpunkt auf futuristischen Formen: Audiowide, Bebas Neue, Chakra Petch,
+Exo 2, Jura, Lexend Zetta, Megrim, Michroma, Montserrat, Orbitron, Oxanium,
+Press Start 2P, Rajdhani, Righteous, Saira, Space Grotesk, Syncopate, Tektur,
+Turret Road, Zen Dots. Wo vorhanden, sind dünne Schnitte (200/300) dabei; die
+Stärke ist pro Widget wählbar.
 
-Alle stehen unter der SIL Open Font License 1.1, die das Weitergeben zusammen
-mit Software erlaubt. Die Schriftdateien stammen von Google Fonts
+Syncopate steht unter der Apache License 2.0, alle anderen unter der SIL Open
+Font License 1.1; beide erlauben das Weitergeben zusammen mit Software. Die Schriftdateien stammen von Google Fonts
 (`fonts.googleapis.com`), die Lizenztexte aus den gleichnamigen
 `@fontsource`-Paketen auf npm; beides liegt in `deskwerk/fonts/`, Herkunft und
 Version in `fonts.json`. Lizenztext: https://openfontlicense.org/
@@ -95,6 +120,8 @@ pro Widget überschrieben werden.
 | `system` | `interval_ms`, `title`, `bar_width` |
 | `disk`   | `path` (z. B. `C:\\`), `label` |
 | `text`   | `text`, `size`, `bold`, `wrap`, `width` |
+| `bigday` | `size`, `font`, `weight`, `spacing`, `lambda_a`, `show_date`, `show_time`, `date_format`, `time_format`, `time_dashes`, `time_color`, `cutout` |
+| `media`  | `width`, `cover`, `size` |
 | `image`  | `path` (Datei oder `deskwerk:ordner.png` / `deskwerk:web.png`), `width`, `cutout`, `link`, `caption`, `tooltip` |
 
 Für alle Widgets: `opacity` (0–1), `background` (CSS-Farbe, z. B.
@@ -135,9 +162,9 @@ applications in Windows“: https://support.microsoft.com/en-us/help/4558286
 - Beim Update von 1.0 wird eine unveränderte 1.0-Konfiguration einmalig auf
   das neue Farbschema umgestellt und um die zwei Beispiel-Verknüpfungen
   ergänzt; Positionen bleiben erhalten.
-- Der automatische Windows-Test prüft, dass Programm und EXE starten, sieben
-  Widgets anzeigen, 20 Schriften und beide Beispielbilder laden und das
-  Einstellungsfenster öffnet. Klicks, Schloss und Verschieben sind nur unter
+- Der automatische Windows-Test prüft, dass Programm und EXE starten, neun
+  Widgets anzeigen, 20 Schriften und die Bilder laden, die Mediensteuerung
+  erreichbar ist und das Einstellungsfenster öffnet. Klicks, Schloss und Verschieben sind nur unter
   Linux automatisch getestet.
 
 ## Selbsttest
