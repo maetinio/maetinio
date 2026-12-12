@@ -1,0 +1,58 @@
+name: Deskwerk Windows-Build
+
+on:
+  push:
+    paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
+  pull_request:
+    paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: deskwerk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten installieren
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Selbsttest aus dem Quellcode
+        run: |
+          $env:DESKWERK_SELFTEST = "$PWD\selftest-src.json"
+          python -m deskwerk "$PWD\ci-config.json"
+          Get-Content selftest-src.json
+          $r = Get-Content selftest-src.json | ConvertFrom-Json
+          if ($r.visible -ne 5) { throw "Erwartet 5 sichtbare Widgets, gefunden $($r.visible)" }
+
+      - name: EXE bauen
+        run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk run.pyw
+
+      - name: Selbsttest der EXE
+        run: |
+          Remove-Item ci-config.json -ErrorAction SilentlyContinue
+          $env:DESKWERK_SELFTEST = "$PWD\selftest-exe.json"
+          $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
+          Get-Content selftest-exe.json
+          $r = Get-Content selftest-exe.json | ConvertFrom-Json
+          if ($r.visible -ne 5) { throw "Erwartet 5 sichtbare Widgets, gefunden $($r.visible)" }
+          (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
+
+      - name: Paket zusammenstellen
+        run: |
+          New-Item -ItemType Directory pkg | Out-Null
+          Copy-Item dist\Deskwerk.exe, README.md, config.example.json pkg\
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deskwerk-windows
+          path: deskwerk/pkg/

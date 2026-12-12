@@ -1,6 +1,7 @@
 """Programmstart: Tray-Symbol, Widgets aus der Konfiguration, Live-Reload."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -10,7 +11,7 @@ from PySide6.QtCore import QFileSystemWatcher, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import config
+from . import __version__, config
 from .widgets import REGISTRY
 
 
@@ -131,5 +132,20 @@ def main() -> int:
     app.setApplicationName("Deskwerk")
     app.setQuitOnLastWindowClosed(False)
     path = config.resolve_path(sys.argv)
-    _ = Deskwerk(app, path)
+    dw = Deskwerk(app, path)
+
+    # Selbsttest für die automatische Prüfung (CI): nach kurzer Laufzeit einen
+    # Bericht schreiben und beenden. Normale Nutzer setzen die Variable nicht.
+    report = os.environ.get("DESKWERK_SELFTEST")
+    if report:
+        def _selftest() -> None:
+            data = {
+                "version": __version__,
+                "config": str(path),
+                "widgets": [type(w).__name__ for w in dw.widgets],
+                "visible": sum(1 for w in dw.widgets if w.isVisible()),
+            }
+            Path(report).write_text(json.dumps(data, indent=2), encoding="utf-8")
+            app.quit()
+        QTimer.singleShot(3000, _selftest)
     return app.exec()
