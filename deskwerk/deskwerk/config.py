@@ -77,6 +77,10 @@ def load(path: Path) -> dict:
     data.setdefault("app", {})
     for key, value in APP_DEFAULTS.items():
         data["app"].setdefault(key, value)
+    from .background import DEFAULTS as BG_DEFAULTS
+    data.setdefault("background", {})
+    for key, value in BG_DEFAULTS.items():
+        data["background"].setdefault(key, list(value) if isinstance(value, list) else value)
     data.setdefault("widgets", [])
     return data
 

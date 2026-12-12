@@ -53,6 +53,8 @@ jobs:
       - name: Selbsttest aus dem Quellcode
         run: |
           $env:DESKWERK_SELFTEST = "$PWD\selftest-src.json"
+          $env:DESKWERK_SELFTEST_VIDEO = "$PWD\tests\data\test.mp4"
+          $env:DESKWERK_SELFTEST_WALLPAPER = "$PWD\deskwerk\assets\web.png"
           python -m deskwerk "$PWD\ci-config.json"
           Get-Content selftest-src.json
           $r = Get-Content selftest-src.json | ConvertFrom-Json
@@ -65,6 +67,9 @@ jobs:
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
+          if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
+          if (-not $r.wallpaper.set) { throw "Hintergrundbild für die Diashow ließ sich nicht setzen" }
+          if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
 
       - name: EXE bauen
         run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
@@ -73,6 +78,8 @@ jobs:
         run: |
           Remove-Item ci-config.json -ErrorAction SilentlyContinue
           $env:DESKWERK_SELFTEST = "$PWD\selftest-exe.json"
+          $env:DESKWERK_SELFTEST_VIDEO = "$PWD\tests\data\test.mp4"
+          $env:DESKWERK_SELFTEST_WALLPAPER = "$PWD\deskwerk\assets\web.png"
           $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
           Get-Content selftest-exe.json
           $r = Get-Content selftest-exe.json | ConvertFrom-Json
@@ -85,6 +92,9 @@ jobs:
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
+          if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
+          if (-not $r.wallpaper.set) { throw "Hintergrundbild für die Diashow ließ sich nicht setzen" }
+          if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
           (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
 
       - name: Paket zusammenstellen

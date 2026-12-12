@@ -91,8 +91,8 @@ QPushButton#primary, QToolButton#primary {{ background: {YELLOW}; color: {BLACK}
 QPushButton#primary:hover, QToolButton#primary:hover {{ background: #FFE07A; }}
 QPushButton#danger {{ color: #FF7A9A; }}
 QPushButton#swatch {{ min-width: 46px; max-width: 46px; min-height: 22px; border: 2px solid #2E2E4A; }}
-QLineEdit, QPlainTextEdit, QSpinBox, QComboBox {{ background: {PANEL2}; border: 1px solid #2E2E4A; border-radius: 8px; padding: 6px 8px; selection-background-color: {PURPLE}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {{ border-color: {YELLOW}; }}
+QLineEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {{ background: {PANEL2}; border: 1px solid #2E2E4A; border-radius: 8px; padding: 6px 8px; selection-background-color: {PURPLE}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border-color: {YELLOW}; }}
 QComboBox QAbstractItemView {{ background: {PANEL2}; border: 1px solid {PURPLE}; selection-background-color: {BLUE}; }}
 QSlider::groove:horizontal {{ height: 6px; background: #2E2E4A; border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {BLUE}, stop:1 {PURPLE}); border-radius: 3px; }}

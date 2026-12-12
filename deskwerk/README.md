@@ -3,7 +3,7 @@
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
 dem Desktop liegen, sich mit der Maus verschieben lassen und über eine
-JSON-Datei konfiguriert werden. Version 1.3.
+JSON-Datei konfiguriert werden. Version 1.4.
 
 ![Beispiel](docs/screenshot.png)
 
@@ -147,6 +147,32 @@ erscheint Deskwerk in der Windows-Liste der Autostart-Apps und lässt sich dort
 abschalten; Microsoft beschreibt diese Liste unter „Configure Startup
 applications in Windows“: https://support.microsoft.com/en-us/help/4558286
 
+## Hintergrund: Diashow und Video (seit 1.4)
+
+Tab **Hintergrund** im Einstellungsfenster:
+
+- **Diashow:** „Bilder hinzufügen …“ (mehrere auf einmal wählbar). Deskwerk
+  kopiert sie nach `%APPDATA%\Deskwerk\hintergrund` und setzt sie im
+  eingestellten Abstand als Windows-Hintergrundbild (`SystemParametersInfoW`,
+  `SPI_SETDESKWALLPAPER`). Abstand in Stunden, 0,25 bis 168, wahlweise
+  zufällig, nie zweimal dasselbe Bild hintereinander. Der Zeitpunkt des letzten
+  Wechsels wird gespeichert, die Diashow läuft also nach einem Neustart im
+  gleichen Takt weiter. Beim Abschalten kommt das vorherige Hintergrundbild
+  zurück.
+- **Video als Live-Hintergrund:** „Video wählen …“ (MP4, MKV, WEBM, MOV, AVI,
+  WMV; welche Codecs gehen, entscheidet das FFmpeg in Qt Multimedia). Das Video
+  läuft stumm in Endlosschleife auf jedem Bildschirm, höchstens mit der
+  eingestellten Bildrate (Standard 30 Bilder/s). Es hält bei Vollbild,
+  Präsentation und gesperrtem Bildschirm an, auf Wunsch auch im Akkubetrieb.
+- **Hinter die Desktop-Symbole:** Dafür gibt es keine offizielle
+  Windows-Schnittstelle. Deskwerk nutzt das unter Live-Wallpaper-Programmen
+  übliche Vorgehen (Nachricht `0x052C` an `Progman`, dann klassisch in den
+  `WorkerW`, ab Windows 11 24H2 als Layered-Kind von `Progman` unter
+  `SHELLDLL_DefView`). Beschrieben z. B. von Abdelhamid Qaiss:
+  https://dev.to/abdelhamid_qaiss_16bb6fd9/how-i-put-a-video-wallpaper-behind-the-windows-11-desktop-icons-and-what-changed-in-24h2-56j0
+  Startet der Explorer neu, muss der Video-Hintergrund einmal aus- und
+  wieder eingeschaltet werden.
+
 ## Energie und Sichtbarkeit (seit 1.3)
 
 - **Pausieren:** Meldet Windows über `SHQueryUserNotificationState`, dass ein
@@ -178,7 +204,7 @@ set QT_QPA_PLATFORM=offscreen
 python -m pytest -q tests
 ```
 
-52 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
+62 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
 Autostart, Kontraste und das Verhalten der Widgets. Die CI führt sie unter
 Linux und Windows aus.
 

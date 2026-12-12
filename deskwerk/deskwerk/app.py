@@ -11,7 +11,7 @@ from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import __version__, autostart, config, energy, fonts, hotkeys, style, winapi
+from . import __version__, autostart, background, config, energy, fonts, hotkeys, style, winapi
 from .widgets import REGISTRY
 
 
@@ -61,6 +61,9 @@ class Deskwerk:
         self._peek_timer.timeout.connect(self.end_peek)
         self.hotkey = winapi.HotkeyListener()
         self.hotkey.triggered.connect(self.peek)
+        self.slideshow: background.Slideshow | None = None
+        self.video: background.VideoWallpaper | None = None
+        self._battery = False
         self.reload()
         self.watcher.addPath(str(path.parent))
         self._rewatch()
@@ -81,6 +84,7 @@ class Deskwerk:
         self.monitor.timeout.connect(self.check_environment)
         self.monitor.start(1000)
         self.apply_app_settings(save=False)
+        self.apply_background()
 
     # --- Menü (Tray und Rechtsklick auf ein Widget) ------------------------
     def fill_menu(self, menu: QMenu) -> None:
@@ -201,6 +205,34 @@ class Deskwerk:
             self.hotkey.error = "kein gültiges Tastenkürzel" if self.data["app"].get("peek_hotkey") else ""
         self.check_environment()
 
+    # --- Hintergrund: Diashow oder Video ------------------------------------
+    @property
+    def background_dir(self) -> Path:
+        return self.path.parent / "hintergrund"
+
+    def apply_background(self, attach: bool = True) -> None:
+        """Diashow bzw. Video nach den Einstellungen starten oder beenden."""
+        bg = self.data["background"]
+        mode = bg.get("mode", "off")
+        if mode != "slideshow" and self.slideshow is not None:
+            self.slideshow.stop(restore=True)
+            self.slideshow = None
+        if self.video is not None and (mode != "video" or self.video.path != bg.get("video")):
+            self.video.stop()
+            self.video = None
+        if mode == "slideshow" and self.slideshow is None:
+            self.slideshow = background.Slideshow(bg, self._save)
+            self.slideshow.start()
+        elif mode == "video" and self.video is None and bg.get("video") and Path(bg["video"]).is_file():
+            self.video = background.VideoWallpaper(bg["video"], int(bg.get("video_fps", 30)), attach=attach)
+            self.video.start()
+            self._update_video_pause()
+
+    def _update_video_pause(self) -> None:
+        if self.video is not None:
+            on_batt = self._battery and self.data["background"].get("video_pause_battery", True)
+            self.video.set_paused(self.paused or on_batt)
+
     # --- Peek: Widgets kurz über alle Fenster holen ------------------------
     def peek(self) -> None:
         self.peeking = True
@@ -230,6 +262,9 @@ class Deskwerk:
                 self._battery_age = 0
                 self._battery = energy.on_battery()
             battery = getattr(self, "_battery", False)
+        if battery != self._battery:
+            self._battery = battery
+            self._update_video_pause()
         self.set_paused(energy.should_pause(state, settings), energy.reason(state))
         self.set_saving(energy.should_save(battery, settings))
         if self.paused:
@@ -250,6 +285,7 @@ class Deskwerk:
         self.pause_reason = reason if paused else ""
         for w in self.widgets:
             w.set_paused(paused)
+        self._update_video_pause()
         from .media import MediaBackend
         if MediaBackend._instance is not None:
             MediaBackend._instance.paused = paused
@@ -312,6 +348,10 @@ def main() -> int:
     app.aboutToQuit.connect(dw.hotkey.stop)
 
     report = os.environ.get("DESKWERK_SELFTEST")
+    video_test = os.environ.get("DESKWERK_SELFTEST_VIDEO")
+    if report and video_test:
+        dw.data["background"].update({"mode": "video", "video": video_test})
+        dw.apply_background()
     if report:
         # Selbsttest für die automatische Prüfung (CI): Einstellungsfenster
         # öffnen, nach kurzer Laufzeit einen Bericht schreiben und beenden.
@@ -338,7 +378,22 @@ def main() -> int:
                 if was:
                     from .autostart import _default_store
                     _default_store.set(was)
+            video_info = {}
+            if dw.video is not None:
+                video_info = {"frames": dw.video.frames, "error": dw.video.error,
+                              "modes": [w.mode for w in dw.video.screens],
+                              "parents": [winapi.parent_class(int(w.winId())) for w in dw.video.screens]}
+            wall_info = {}
+            wall_test = os.environ.get("DESKWERK_SELFTEST_WALLPAPER")
+            if wall_test and winapi.IS_WINDOWS:
+                before = winapi.get_wallpaper()
+                wall_info["set"] = winapi.set_wallpaper(wall_test)
+                wall_info["read_back"] = winapi.get_wallpaper()
+                if before:
+                    winapi.set_wallpaper(before)
             data = {
+                "video": video_info,
+                "wallpaper": wall_info,
                 "expected_visible": sum(1 for sp in dw.data["widgets"]
                                         if sp.get("enabled", True) and sp.get("type") in REGISTRY),
                 "fonts_expected": len(fonts.manifest()),

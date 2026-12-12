@@ -8,7 +8,7 @@ from typing import Callable
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton,
     QScrollArea, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
@@ -127,6 +127,7 @@ class SettingsWindow(QWidget):
         root.addWidget(tabs, 1)
         tabs.addTab(self._build_widgets_tab(), "WIDGETS")
         tabs.addTab(self._build_design_tab(), "DESIGN")
+        tabs.addTab(self._build_background_tab(), "HINTERGRUND")
         tabs.addTab(self._build_general_tab(), "ALLGEMEIN")
         self.refresh()
 
@@ -257,6 +258,148 @@ class SettingsWindow(QWidget):
         self._status_timer.start()
         self._update_status()
         return page
+
+    def _build_background_tab(self) -> QWidget:
+        from . import background
+        page = QWidget()
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 12, 0, 0)
+        panel = QFrame()
+        panel.setObjectName("panel")
+        outer.addWidget(panel)
+        outer.addStretch(1)
+        form = QFormLayout(panel)
+        form.setContentsMargins(20, 16, 20, 16)
+        form.setSpacing(12)
+        bg = self.ctl.data["background"]
+
+        def section(text: str) -> None:
+            lab = QLabel(text)
+            lab.setObjectName("section")
+            form.addRow(lab)
+
+        section("ART")
+        self.bg_mode = QComboBox()
+        for key, label in (("off", "Aus (normales Windows-Hintergrundbild)"),
+                           ("slideshow", "Diashow: wechselnde Bilder"),
+                           ("video", "Video als Live-Hintergrund")):
+            self.bg_mode.addItem(label, key)
+        self.bg_mode.setCurrentIndex(max(self.bg_mode.findData(bg.get("mode", "off")), 0))
+        self.bg_mode.currentIndexChanged.connect(self._bg_mode_changed)
+        form.addRow("Hintergrund", self.bg_mode)
+
+        section("DIASHOW")
+        self.bg_list = QListWidget()
+        self.bg_list.setFixedHeight(130)
+        self.bg_list.setTextElideMode(Qt.ElideMiddle)
+        form.addRow("Bilder", self.bg_list)
+        add = QPushButton("Bilder hinzufügen …")
+        add.setObjectName("primary")
+        add.clicked.connect(self._bg_add_images)
+        rm = QPushButton("Entfernen")
+        rm.setObjectName("danger")
+        rm.clicked.connect(self._bg_remove_image)
+        nxt = QPushButton("Nächstes Bild jetzt")
+        nxt.clicked.connect(self._bg_next)
+        form.addRow("", self._row(add, rm, nxt))
+        self.bg_hours = QDoubleSpinBox()
+        self.bg_hours.setRange(0.25, 168)
+        self.bg_hours.setSingleStep(0.25)
+        self.bg_hours.setDecimals(2)
+        self.bg_hours.setSuffix(" Std.")
+        self.bg_hours.setValue(float(bg.get("interval_hours", 1.0)))
+        self.bg_hours.valueChanged.connect(lambda v: self._bg_set("interval_hours", float(v)))
+        form.addRow("Wechsel alle", self.bg_hours)
+        shuffle = QCheckBox("Zufällige Reihenfolge")
+        shuffle.setChecked(bool(bg.get("shuffle")))
+        shuffle.toggled.connect(lambda v: self._bg_set("shuffle", bool(v)))
+        form.addRow("", shuffle)
+        self.bg_next_label = self._hint("")
+        form.addRow("", self.bg_next_label)
+
+        section("VIDEO")
+        self.bg_video = QLineEdit(str(bg.get("video", "")))
+        self.bg_video.setPlaceholderText("MP4, MKV, WEBM …")
+        self.bg_video.setReadOnly(True)
+        pick = QPushButton("Video wählen …")
+        pick.setObjectName("primary")
+        pick.clicked.connect(self._bg_pick_video)
+        form.addRow("Datei", self._row(self.bg_video, pick))
+        fps = QSpinBox()
+        fps.setRange(5, 60)
+        fps.setSuffix(" Bilder/s")
+        fps.setValue(int(bg.get("video_fps", 30)))
+        fps.valueChanged.connect(lambda v: self._bg_set("video_fps", int(v), restart=True))
+        form.addRow("Höchstens", fps)
+        batt = QCheckBox("Im Akkubetrieb anhalten")
+        batt.setChecked(bool(bg.get("video_pause_battery", True)))
+        batt.toggled.connect(lambda v: self._bg_set("video_pause_battery", bool(v)))
+        form.addRow("", batt)
+        form.addRow("", self._hint("Das Video läuft stumm in Endlosschleife hinter den Desktop-Symbolen und hält "
+                                   "bei Vollbild-Programmen und gesperrtem Bildschirm an."))
+        if not background.winapi.IS_WINDOWS:
+            form.addRow("", self._hint("Diashow und Video funktionieren nur unter Windows."))
+        self._bg_refresh()
+        return page
+
+    def _bg_refresh(self) -> None:
+        from . import background
+        bg = self.ctl.data["background"]
+        self.bg_list.clear()
+        for p in bg.get("images", []):
+            self.bg_list.addItem(os.path.basename(p))
+        if bg.get("mode") == "slideshow" and bg.get("last_change"):
+            import time
+            secs = background.seconds_until_next(time.time(), float(bg["last_change"]), bg.get("interval_hours", 1))
+            self.bg_next_label.setText(f"Nächster Wechsel in etwa {secs / 3600:.1f} Stunden.")
+        else:
+            self.bg_next_label.setText(f"{len(bg.get('images', []))} Bilder in der Diashow.")
+
+    def _bg_set(self, key: str, value, restart: bool = False) -> None:
+        self.ctl.data["background"][key] = value
+        if restart and self.ctl.video is not None:
+            self.ctl.video.stop()
+            self.ctl.video = None
+        self.ctl._save()
+        self.ctl.apply_background()
+        self._bg_refresh()
+
+    def _bg_mode_changed(self, _i: int) -> None:
+        self._bg_set("mode", self.bg_mode.currentData())
+
+    def _bg_add_images(self) -> None:
+        from . import background
+        files, _ = QFileDialog.getOpenFileNames(self, "Bilder für die Diashow", os.path.expanduser("~"),
+                                                background.IMAGE_FILTER)
+        if files:
+            new = background.import_images(files, self.ctl.background_dir)
+            imgs = self.ctl.data["background"].setdefault("images", [])
+            imgs += [p for p in new if p not in imgs]
+            if self.ctl.data["background"].get("mode") == "off":
+                self.bg_mode.setCurrentIndex(self.bg_mode.findData("slideshow"))
+            self._bg_set("images", imgs)
+
+    def _bg_remove_image(self) -> None:
+        row = self.bg_list.currentRow()
+        imgs = self.ctl.data["background"].get("images", [])
+        if 0 <= row < len(imgs):
+            del imgs[row]
+            self._bg_set("images", imgs)
+
+    def _bg_next(self) -> None:
+        if self.ctl.slideshow is not None:
+            self.ctl.slideshow.next_now()
+        self._bg_refresh()
+
+    def _bg_pick_video(self) -> None:
+        from . import background
+        fn, _ = QFileDialog.getOpenFileName(self, "Video als Hintergrund", os.path.expanduser("~"),
+                                            background.VIDEO_FILTER)
+        if fn:
+            self.bg_video.setText(os.path.normpath(fn))
+            self.ctl.data["background"]["video"] = os.path.normpath(fn)
+            self.bg_mode.setCurrentIndex(self.bg_mode.findData("video"))
+            self._bg_set("video", os.path.normpath(fn), restart=True)
 
     def _hint(self, text: str) -> QLabel:
         lab = QLabel(text)
