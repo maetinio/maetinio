@@ -5,9 +5,10 @@ from typing import Callable
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QFrame, QMenu, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QFrame, QGraphicsDropShadowEffect, QMenu, QToolButton, QVBoxLayout, QWidget
 
-from .. import style
+from .. import geometry, style
 
 
 def lock_icon(locked: bool, color: QColor, size: int = 32) -> QIcon:
@@ -67,12 +68,18 @@ class BaseWidget(QWidget):
         self._drag_offset: QPoint | None = None
         self._press_pos: QPoint | None = None
         self._moved = False
+        self.paused = False
+        self.saving = False
+        self.peeking = False
 
         flags = Qt.FramelessWindowHint | Qt.Tool
         flags |= Qt.WindowStaysOnTopHint if spec.get("layer") == "top" else Qt.WindowStaysOnBottomHint
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowTitle(f"Deskwerk – {spec.get('type', 'widget')}")
+        from ..config import TYPE_NAMES
+        kind_name = TYPE_NAMES.get(spec.get("type"), spec.get("type", "Widget"))
+        self.setWindowTitle(f"Deskwerk – {kind_name}")
+        self.setAccessibleName(f"Deskwerk-Widget {kind_name}")
 
         self.card = QFrame(self)
         self.card.setObjectName("card")
@@ -96,11 +103,28 @@ class BaseWidget(QWidget):
             f" QToolButton:hover {{ border-color: {style.YELLOW}; }}"
         )
         self.lock_btn.clicked.connect(self.toggle_lock)
+        self.lock_btn.setAccessibleName("Position sperren oder entsperren")
         self._update_lock_button()
         self.lock_btn.hide()
 
+        if not self.has_card and spec.get("shadow", True):
+            # Freischwebende Widgets: Schatten sichert die Lesbarkeit auf hellen Hintergrundbildern
+            shadow = QGraphicsDropShadowEffect(self.card)
+            shadow.setBlurRadius(14)
+            shadow.setOffset(0, 1)
+            shadow.setColor(QColor(0, 0, 0, 200))
+            self.card.setGraphicsEffect(shadow)
+
         self.adjustSize()
-        self.move(int(spec.get("x", 100)), int(spec.get("y", 100)))
+        self.place()
+
+    def place(self) -> None:
+        """An die gespeicherte Position, aber nie unerreichbar neben alle Bildschirme."""
+        x, y = int(self.spec.get("x", 100)), int(self.spec.get("y", 100))
+        screens = [s.availableGeometry() for s in QGuiApplication.screens()]
+        rects = [(r.x(), r.y(), r.width(), r.height()) for r in screens]
+        nx, ny = geometry.clamp_to_screens((x, y, self.width(), self.height()), rects)
+        self.move(nx, ny)
 
     # --- von Unterklassen zu überschreiben -------------------------------
     def build(self) -> None:
@@ -111,6 +135,36 @@ class BaseWidget(QWidget):
 
     def clicked(self) -> None:
         """Einfacher Klick ohne Verschieben (z. B. Link öffnen)."""
+
+    def on_pause(self, paused: bool) -> None:
+        """Takt anhalten bzw. fortsetzen (Energie-Wächter)."""
+
+    def on_saving(self, saving: bool) -> None:
+        """Sparmodus im Akkubetrieb: seltener aktualisieren."""
+
+    # --- vom Programm aufgerufen ----------------------------------------
+    def set_paused(self, paused: bool) -> None:
+        if paused != self.paused:
+            self.paused = paused
+            self.on_pause(paused)
+
+    def set_saving(self, saving: bool) -> None:
+        if saving != self.saving:
+            self.saving = saving
+            self.on_saving(saving)
+
+    def set_peek(self, on: bool) -> None:
+        """Kurz über alle Fenster holen und wieder zurück auf den Desktop."""
+        if self.spec.get("layer") == "top" or on == self.peeking:
+            return
+        self.peeking = on
+        pos = self.pos()
+        self.setWindowFlag(Qt.WindowStaysOnBottomHint, not on)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
+        self.move(pos)
+        self.show()
+        if on:
+            self.raise_()
 
     # --- Aussehen ---------------------------------------------------------
     def opt(self, key: str, default=None):

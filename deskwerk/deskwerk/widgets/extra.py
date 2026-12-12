@@ -72,10 +72,20 @@ class DayWidget(BaseWidget):
         self.date.setText(self.locale.toString(now, self.spec.get("date_format", "d. MMMM, yyyy")).upper())
         t = now.toString(self.spec.get("time_format", "HH:mm"))
         self.clock.setText(f"—  {t}  —" if self.spec.get("time_dashes", True) else t)
-        self.adjustSize()
+        texts = (self.day.text(), self.date.text(), self.clock.text())
+        if texts != getattr(self, "_last_texts", None):  # Layout nur neu, wenn sich etwas ändert
+            self._last_texts = texts
+            self.adjustSize()
 
     def stop(self) -> None:
         self.timer.stop()
+
+    def on_pause(self, paused: bool) -> None:
+        if paused:
+            self.timer.stop()
+        else:
+            self.refresh()
+            self.timer.start(1000)
 
 
 def _icon(kind: str, color: QColor, size: int = 40) -> QIcon:
@@ -180,6 +190,7 @@ class MediaWidget(BaseWidget):
         b = QToolButton()
         b.setIcon(icon)
         b.setToolTip(tip)
+        b.setAccessibleName(tip)
         b.setCursor(Qt.PointingHandCursor)
         size = 38 if primary else 30
         b.setFixedSize(size, size)
@@ -248,6 +259,17 @@ class MediaWidget(BaseWidget):
         self.bar.setValue(int(pos / dur * 1000) if dur else 0)
         self.pos_label.setText(_fmt(pos))
         self.len_label.setText(_fmt(dur))
+
+    def on_pause(self, paused: bool) -> None:
+        if paused:
+            self.tick.stop()
+        else:
+            self.tick.start(2000 if self.saving else 500)
+            self._update_progress()
+
+    def on_saving(self, saving: bool) -> None:
+        if not self.paused:
+            self.tick.start(2000 if saving else 500)
 
     def stop(self) -> None:
         self.tick.stop()

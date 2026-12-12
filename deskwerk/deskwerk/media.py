@@ -59,6 +59,9 @@ class MediaBackend(QObject):
         self._manager = None
         self._thumb_key = None
         self._thumb = b""
+        #: vom Energie-Wächter gesetzt: pausiert = keine Abfragen, sparen = alle 3 s
+        self.paused = False
+        self.saving = False
         if AVAILABLE:
             threading.Thread(target=self._run, name="deskwerk-media", daemon=True).start()
 
@@ -93,11 +96,12 @@ class MediaBackend(QObject):
             self._emit({"available": False, "error": f"{type(exc).__name__}: {exc}", "active": False})
             return
         while True:
-            try:
-                await self._poll()
-            except Exception as exc:  # eine fehlerhafte Sitzung darf nichts lahmlegen
-                self._emit({"available": True, "error": f"{type(exc).__name__}: {exc}", "active": False})
-            await asyncio.sleep(1.0)
+            if not self.paused:
+                try:
+                    await self._poll()
+                except Exception as exc:  # eine fehlerhafte Sitzung darf nichts lahmlegen
+                    self._emit({"available": True, "error": f"{type(exc).__name__}: {exc}", "active": False})
+            await asyncio.sleep(3.0 if self.saving else 1.0)
 
     async def _poll(self) -> None:
         session = self._manager.get_current_session()

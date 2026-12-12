@@ -20,16 +20,33 @@ def _gib(n: float) -> str:
 class TimerWidget(BaseWidget):
     """Widget, das sich in festem Takt selbst aktualisiert."""
     default_interval = 1000
+    #: im Akkubetrieb wird der Takt um diesen Faktor verlängert (Uhren: 1 = unverändert)
+    saving_factor = 1
 
     def build(self) -> None:
         self.setup()
         self.refresh()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
-        self.timer.start(int(self.spec.get("interval_ms", self.default_interval)))
+        self.timer.start(self.interval())
+
+    def interval(self) -> int:
+        base = int(self.spec.get("interval_ms", self.default_interval))
+        return base * (self.saving_factor if self.saving else 1)
 
     def stop(self) -> None:
         self.timer.stop()
+
+    def on_pause(self, paused: bool) -> None:
+        if paused:
+            self.timer.stop()
+        else:
+            self.refresh()
+            self.timer.start(self.interval())
+
+    def on_saving(self, saving: bool) -> None:
+        if not self.paused:
+            self.timer.start(self.interval())
 
     def setup(self) -> None:
         raise NotImplementedError
@@ -113,6 +130,7 @@ class _Meter(QWidget):
 
 class SystemWidget(TimerWidget):
     """CPU- und Arbeitsspeicher-Auslastung über psutil."""
+    saving_factor = 4
 
     def setup(self) -> None:
         head = QLabel(self.spec.get("title", "System"))
@@ -134,6 +152,7 @@ class SystemWidget(TimerWidget):
 
 class DiskWidget(TimerWidget):
     default_interval = 10_000
+    saving_factor = 3
 
     def setup(self) -> None:
         self.path = self.spec.get("path", "/")

@@ -3,7 +3,7 @@
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
 dem Desktop liegen, sich mit der Maus verschieben lassen und über eine
-JSON-Datei konfiguriert werden. Version 1.2.
+JSON-Datei konfiguriert werden. Version 1.3.
 
 ![Beispiel](docs/screenshot.png)
 
@@ -49,6 +49,11 @@ Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
     Text, Format, Schrift, Farben, Deckkraft und Ebene einstellen.
   - Tab **Design:** Standard-Schrift und -Farben für alle Widgets, dazu der
     Knopf für das Farbschema Blau · Gelb · Lila · Schwarz.
+  - Tab **Allgemein:** Autostart, Tastenkürzel zum Nach-vorn-Holen,
+    Energie-Einstellungen und der aktuelle Zustand (läuft, pausiert, Sparmodus).
+- **Widgets nach vorn holen:** `Strg + Alt + W` (änderbar) oder Tray-Menü
+  „Widgets nach vorn holen“. Die Widgets liegen dann 5 Sekunden (änderbar)
+  über allen Fenstern und gleiten danach zurück auf den Desktop.
 - **Schloss oben rechts** erscheint, wenn die Maus über einem Widget ist.
   Klick sperrt bzw. entsperrt das Verschieben (gelbes Schloss = gesperrt).
 - **Linke Maustaste gedrückt halten** verschiebt ein Widget; die Position wird
@@ -130,11 +135,52 @@ Für alle Widgets: `opacity` (0–1), `background` (CSS-Farbe, z. B.
 
 ## Mit Windows starten
 
-Eine Verknüpfung auf `Deskwerk.exe` (oder `run.pyw`) in den Autostart-Ordner des Benutzers legen
+Seit 1.3: Häkchen „Deskwerk mit Windows starten“ im Tab **Allgemein**. Es
+schreibt den Eintrag `Deskwerk` unter
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` und
+entfernt ihn wieder. Wird die EXE danach verschoben, das Häkchen einmal aus-
+und wieder einschalten.
+
+Alternativ von Hand: eine Verknüpfung auf `Deskwerk.exe` (oder `run.pyw`) in den Autostart-Ordner des Benutzers legen
 (`Win + R`, `shell:startup` eingeben, Verknüpfung hineinkopieren). Danach
 erscheint Deskwerk in der Windows-Liste der Autostart-Apps und lässt sich dort
 abschalten; Microsoft beschreibt diese Liste unter „Configure Startup
 applications in Windows“: https://support.microsoft.com/en-us/help/4558286
+
+## Energie und Sichtbarkeit (seit 1.3)
+
+- **Pausieren:** Meldet Windows über `SHQueryUserNotificationState`, dass ein
+  Vollbild-Programm läuft, Präsentationseinstellungen aktiv sind oder der
+  Bildschirm gesperrt ist, halten alle Widgets ihren Takt an; die Musik-Abfrage
+  ruht ebenfalls. Danach aktualisieren sie sich sofort.
+  Werte laut Microsoft: https://learn.microsoft.com/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state
+- **Sparmodus im Akkubetrieb:** CPU/RAM alle 4 statt jede Sekunde, Laufwerk
+  alle 30 statt 10 Sekunden, Musik alle 3 statt jede Sekunde. Uhren laufen
+  normal weiter.
+- **Desktop im Vordergrund (z. B. nach `Win + D`):** Deskwerk holt die Widgets
+  ohne Fokuswechsel nach oben (`SetWindowPos`), damit sie auf dem Desktop
+  sichtbar sind. Erkannt wird das an den Fensterklassen `Progman`/`WorkerW`;
+  das ist gängige Praxis, aber nicht offiziell dokumentiert, und auf echtem
+  Windows mit `Win + D` noch nicht von Hand geprüft.
+- **Bildschirm-Treue:** Liegt ein Widget nicht mehr auf einem vorhandenen
+  Bildschirm (z. B. Monitor abgezogen), erscheint es am nächstgelegenen Rand.
+  Die gespeicherte Position bleibt, damit es mit dem Monitor zurückkehrt.
+- **Lesbarkeit:** Freischwebende Widgets haben einen Schatten; der
+  Standard-Kartenhintergrund ist deckender (215 statt 185 von 255), damit Text
+  auch auf weißem Hintergrundbild WCAG AA (mindestens 4,5:1) erreicht.
+  Eigene Hintergrundfarben bleiben unverändert.
+
+## Tests
+
+```
+pip install -r requirements.txt pytest
+set QT_QPA_PLATFORM=offscreen
+python -m pytest -q tests
+```
+
+51 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
+Autostart, Kontraste und das Verhalten der Widgets. Die CI führt sie unter
+Linux und Windows aus.
 
 ## Technik und warum
 
@@ -152,17 +198,19 @@ applications in Windows“: https://support.microsoft.com/en-us/help/4558286
 
 ## Bekannte Grenzen (ungeprüft unter Windows)
 
-- Die Widgets nutzen `Qt.WindowStaysOnBottomHint`. Ob sie unter Windows
-  zuverlässig hinter allen Fenstern bleiben und wie sie auf `Win + D`
-  reagieren, ist nicht getestet.
+- Die Widgets nutzen `Qt.WindowStaysOnBottomHint`. Das Verhalten bei
+  `Win + D` und beim Nach-vorn-Holen ist auf echtem Windows noch nicht von
+  Hand geprüft; die CI prüft nur, dass die Fenster-Flags richtig wechseln.
 - Kein Klick-durch-Modus, keine Skins mit eigenen Skripten, kein Installer,
   kein automatisches Freistellen von Bildern.
 - Beim Update von 1.0 wird eine unveränderte 1.0-Konfiguration einmalig auf
   das neue Farbschema umgestellt und um die zwei Beispiel-Verknüpfungen
   ergänzt; Positionen bleiben erhalten.
-- Der automatische Windows-Test prüft, dass Programm und EXE starten, neun
-  Widgets anzeigen, 20 Schriften und die Bilder laden, die Mediensteuerung
-  erreichbar ist und das Einstellungsfenster öffnet. Klicks, Schloss und Verschieben sind nur unter
+- Der automatische Windows-Test prüft, dass Programm und EXE starten, alle
+  eingeschalteten Widgets anzeigen, alle Schriften und die Bilder laden, die
+  Mediensteuerung erreichbar ist, das Einstellungsfenster öffnet, das
+  Tastenkürzel registriert wird, der Autostart-Eintrag gesetzt und entfernt
+  wird und jedes Widget einen Screenreader-Namen hat. Klicks, Schloss und Verschieben sind nur unter
   Linux automatisch getestet.
 
 ## Selbsttest

@@ -8,6 +8,25 @@ on:
   workflow_dispatch:
 
 jobs:
+  tests-linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deskwerk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Systembibliotheken für Qt
+        run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Unit-Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install -r requirements.txt pytest
+          python -m pytest -q tests
+
   build:
     runs-on: windows-latest
     defaults:
@@ -24,7 +43,12 @@ jobs:
       - name: Abhängigkeiten installieren
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller pillow
+          python -m pip install -r requirements.txt pyinstaller pillow pytest
+
+      - name: Unit-Tests unter Windows
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests
 
       - name: Selbsttest aus dem Quellcode
         run: |
@@ -32,11 +56,15 @@ jobs:
           python -m deskwerk "$PWD\ci-config.json"
           Get-Content selftest-src.json
           $r = Get-Content selftest-src.json | ConvertFrom-Json
-          if ($r.visible -ne 9) { throw "Erwartet 9 sichtbare Widgets, gefunden $($r.visible)" }
-          if ($r.fonts.Count -ne 20) { throw "Erwartet 20 Schriften, geladen $($r.fonts.Count)" }
+          if ($r.visible -ne $r.expected_visible) { throw "Erwartet $($r.expected_visible) sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.fonts.Count -ne $r.fonts_expected) { throw "Erwartet $($r.fonts_expected) Schriften, geladen $($r.fonts.Count)" }
           if ($r.images_loaded -lt 3) { throw "Erwartet mind. 3 Bilder, geladen $($r.images_loaded)" }
           if (-not $r.media_available) { throw "Mediensteuerung nicht verfügbar: $($r.media_error)" }
-          if (-not $r.settings_visible -or $r.settings_rows -ne 9) { throw "Einstellungsfenster fehlerhaft" }
+          if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
+          if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
+          if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
+          if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
 
       - name: EXE bauen
         run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
@@ -48,11 +76,15 @@ jobs:
           $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
           Get-Content selftest-exe.json
           $r = Get-Content selftest-exe.json | ConvertFrom-Json
-          if ($r.visible -ne 9) { throw "Erwartet 9 sichtbare Widgets, gefunden $($r.visible)" }
-          if ($r.fonts.Count -ne 20) { throw "Erwartet 20 Schriften, geladen $($r.fonts.Count)" }
+          if ($r.visible -ne $r.expected_visible) { throw "Erwartet $($r.expected_visible) sichtbare Widgets, gefunden $($r.visible)" }
+          if ($r.fonts.Count -ne $r.fonts_expected) { throw "Erwartet $($r.fonts_expected) Schriften, geladen $($r.fonts.Count)" }
           if ($r.images_loaded -lt 3) { throw "Erwartet mind. 3 Bilder, geladen $($r.images_loaded)" }
           if (-not $r.media_available) { throw "Mediensteuerung nicht verfügbar: $($r.media_error)" }
-          if (-not $r.settings_visible -or $r.settings_rows -ne 9) { throw "Einstellungsfenster fehlerhaft" }
+          if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
+          if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
+          if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
+          if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
           (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
 
       - name: Paket zusammenstellen
