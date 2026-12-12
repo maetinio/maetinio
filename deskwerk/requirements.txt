@@ -1,2 +1,7 @@
 PySide6>=6.6
 psutil>=5.9
+# Musik-Widget: Zugriff auf die Windows-Mediensteuerung (pywinrt)
+winrt-runtime>=3.0; sys_platform == "win32"
+winrt-Windows.Foundation>=3.0; sys_platform == "win32"
+winrt-Windows.Media.Control>=3.0; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=3.0; sys_platform == "win32"

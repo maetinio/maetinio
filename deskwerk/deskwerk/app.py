@@ -196,7 +196,12 @@ def main() -> int:
 
         def _selftest() -> None:
             s = dw.settings
+            from .media import MediaBackend
+            media = MediaBackend.instance().state
             data = {
+                "media_available": bool(media.get("available")) and not media.get("error"),
+                "media_error": media.get("error", ""),
+                "media_active": bool(media.get("active")),
                 "version": __version__,
                 "config": str(path),
                 "fonts": families,

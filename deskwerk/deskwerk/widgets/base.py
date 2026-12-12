@@ -136,7 +136,12 @@ class BaseWidget(QWidget):
     def font(self, size: float, bold: bool = False) -> QFont:  # noqa: A003
         f = QFont(self.opt("font", "Segoe UI"))
         f.setPointSizeF(float(size))
-        f.setBold(bool(bold))
+        weight = self.spec.get("weight")
+        if weight and not bold:
+            from .extra import WEIGHTS
+            f.setWeight(WEIGHTS.get(weight, QFont.Normal))
+        else:
+            f.setBold(bool(bold))
         return f
 
     def color(self, key: str, default: str) -> QColor:

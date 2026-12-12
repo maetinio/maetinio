@@ -9,7 +9,7 @@ from pathlib import Path
 from .style import WIDGET_THEME
 
 DEFAULT_CONFIG = {
-    "version": 2,
+    "version": 3,
     "theme": dict(WIDGET_THEME),
     "widgets": [
         {"type": "clock", "x": 80, "y": 80, "format": "HH:mm", "seconds": True,
@@ -22,6 +22,9 @@ DEFAULT_CONFIG = {
          "cutout": True, "link": "~", "caption": "Mein Ordner"},
         {"type": "image", "x": 680, "y": 80, "path": "deskwerk:web.png", "width": 96,
          "cutout": True, "link": "https://www.google.com", "caption": "Web"},
+        {"type": "bigday", "x": 820, "y": 140, "size": 56, "cutout": True,
+         "font": "Lexend Zetta", "weight": "extralight"},
+        {"type": "media", "x": 900, "y": 420, "width": 300},
     ],
 }
 
@@ -33,11 +36,14 @@ NEW_WIDGET = {
     "disk": {"type": "disk", "path": "C:\\" if os.name == "nt" else "/"},
     "text": {"type": "text", "text": "Neuer Text", "size": 16},
     "image": {"type": "image", "path": "", "width": 128, "cutout": True, "link": ""},
+    "bigday": {"type": "bigday", "size": 64, "cutout": True, "font": "Lexend Zetta", "weight": "extralight"},
+    "media": {"type": "media", "width": 300},
 }
 
 TYPE_NAMES = {
     "clock": "Uhr", "date": "Datum", "system": "CPU & RAM",
     "disk": "Laufwerk", "text": "Text", "image": "Bild / Verknüpfung",
+    "bigday": "Großer Tag", "media": "Musik",
 }
 
 
@@ -58,7 +64,9 @@ def load(path: Path) -> dict:
         data = json.load(fh)
     data.setdefault("theme", {})
     data.setdefault("widgets", [])
-    if _migrate_from_1_0(data):
+    changed = _migrate_from_1_0(data)
+    changed = _migrate_to_3(data) or changed
+    if changed:
         save(path, data)
     for key, value in DEFAULT_CONFIG["theme"].items():
         data["theme"].setdefault(key, value)
@@ -86,6 +94,18 @@ def _migrate_from_1_0(data: dict) -> bool:
     if not any(s.get("type") == "image" for s in data["widgets"]):
         data["widgets"] += [dict(s) for s in DEFAULT_CONFIG["widgets"] if s["type"] == "image"]
     data["version"] = 2
+    return True
+
+
+def _migrate_to_3(data: dict) -> bool:
+    """1.2: "Großer Tag" und "Musik" einmalig hinzufügen."""
+    if int(data.get("version") or 0) >= 3:
+        return False
+    have = {s.get("type") for s in data["widgets"]}
+    for spec in DEFAULT_CONFIG["widgets"]:
+        if spec["type"] in ("bigday", "media") and spec["type"] not in have:
+            data["widgets"].append(dict(spec))
+    data["version"] = 3
     return True
 
 

@@ -344,6 +344,27 @@ class SettingsWindow(QWidget):
         elif kind == "disk":
             form.addRow("Laufwerk", line("path", "C:\\"))
             form.addRow("Beschriftung", line("label", "C:"))
+        elif kind == "bigday":
+            form.addRow("", check("show_date", "Datum anzeigen", True))
+            form.addRow("", check("show_time", "Uhrzeit anzeigen", True))
+            form.addRow("", check("lambda_a", "A ohne Querstrich (Λ)", True))
+            form.addRow("", check("time_dashes", "Striche um die Uhrzeit", True))
+            form.addRow("", check("cutout", "Ohne Karte (frei schwebend)", True))
+            form.addRow("Datumsformat", line("date_format", "d. MMMM, yyyy"))
+            form.addRow("Zeitformat", line("time_format", "HH:mm"))
+            spacing = QSlider(Qt.Horizontal)
+            spacing.setRange(0, 120)
+            spacing.setValue(int(float(spec.get("spacing", 0.45)) * 100))
+            spacing.valueChanged.connect(lambda v: setter("spacing")(v / 100))
+            form.addRow("Zeichenabstand", spacing)
+            form.addRow("Uhrzeit-Farbe", self._color_row(spec, "time_color", style.YELLOW))
+        elif kind == "media":
+            form.addRow("Breite", spin("width", 220, 800, 300, " px"))
+            form.addRow("Cover", spin("cover", 32, 200, 64, " px"))
+            hint = QLabel("Zeigt, was gerade in Spotify, im Browser usw. läuft (Windows-Mediensteuerung).")
+            hint.setObjectName("subtitle")
+            hint.setWordWrap(True)
+            form.addRow("", hint)
         elif kind == "image":
             path_edit = line("path", "PNG mit transparentem Hintergrund")
             pick = QPushButton("Bild…")
@@ -373,13 +394,21 @@ class SettingsWindow(QWidget):
             fonts = FontCombo(self.families, spec.get("font"), allow_default=True)
             fonts.currentIndexChanged.connect(lambda _i: setter("font")(fonts.currentData()))
             form.addRow("Schrift", fonts)
-        default_size = {"clock": 48, "text": 16, "image": 11}.get(kind, 14)
-        if kind in ("clock", "date", "text", "image"):
+            weight = QComboBox()
+            names = [("", "Standard"), ("thin", "Hauchdünn"), ("extralight", "Extra dünn"),
+                     ("light", "Dünn"), ("regular", "Normal"), ("bold", "Fett")]
+            for key, label in names:
+                weight.addItem(label, key)
+            weight.setCurrentIndex(max(weight.findData(spec.get("weight", "")), 0))
+            weight.currentIndexChanged.connect(lambda _i: setter("weight")(weight.currentData()))
+            form.addRow("Stärke", weight)
+        default_size = {"clock": 48, "text": 16, "image": 11, "bigday": 64}.get(kind, 14)
+        if kind in ("clock", "date", "text", "image", "bigday", "media"):
             form.addRow("Schriftgröße", spin("size", 6, 200, default_size, " pt"))
         form.addRow("Textfarbe", self._color_row(spec, "color", style.TEXT))
         if kind in ("system", "disk"):
             form.addRow("Balken", self._color_row(spec, "accent2", style.BLUE, extra=("accent3", style.PURPLE)))
-        if kind != "image" or not spec.get("cutout", True):
+        if kind not in ("image", "bigday") or not spec.get("cutout", True):
             form.addRow("Hintergrund", self._color_row(spec, "background", self.theme.get("background"), alpha=True))
             form.addRow("Rahmen", self._color_row(spec, "border", self.theme.get("border"), alpha=True))
         opacity = QSlider(Qt.Horizontal)
