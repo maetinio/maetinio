@@ -3,7 +3,7 @@
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
 dem Desktop liegen, sich mit der Maus verschieben lassen und über eine
-JSON-Datei konfiguriert werden. Version 1.4.
+JSON-Datei konfiguriert werden. Version 1.5.
 
 ![Beispiel](docs/screenshot.png)
 
@@ -47,10 +47,16 @@ Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
   - Tab **Widgets:** Häkchen = auf dem Desktop sichtbar. „+ Widget“ legt neue
     an, „Kopie“ und „Löschen“ wirken auf das markierte. Rechts lassen sich
     Text, Format, Schrift, Farben, Deckkraft und Ebene einstellen.
-  - Tab **Design:** Standard-Schrift und -Farben für alle Widgets, dazu der
+  - Tab **Design:** Hell, Dunkel oder wie Windows, Akzentfarbe aus dem
+    Hintergrundbild, Standard-Schrift und -Farben für alle Widgets, dazu der
     Knopf für das Farbschema Blau · Gelb · Lila · Schwarz.
-  - Tab **Allgemein:** Autostart, Tastenkürzel zum Nach-vorn-Holen,
+  - Tab **Allgemein:** Autostart, drei Tastenkürzel,
     Energie-Einstellungen und der aktuelle Zustand (läuft, pausiert, Sparmodus).
+- **Widgets aus- und einblenden:** `Strg + Alt + H` (änderbar) oder Tray-Menü.
+- **Einstellungen öffnen:** `Strg + Alt + S` (änderbar).
+- **Kalender:** Klick auf Uhr, Datum oder Großer Tag öffnet einen
+  Monatskalender (Wochen ab Montag, mit Kalenderwoche). Klick daneben oder
+  `Esc` schließt ihn.
 - **Widgets nach vorn holen:** `Strg + Alt + W` (änderbar) oder Tray-Menü
   „Widgets nach vorn holen“. Die Widgets liegen dann 5 Sekunden (änderbar)
   über allen Fenstern und gleiten danach zurück auf den Desktop.
@@ -63,6 +69,56 @@ Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
 - **Rechtsklick auf ein Widget:** sperren, vom Desktop nehmen, Einstellungen,
   alle sperren, Konfigurationsdatei öffnen, neu laden, beenden.
 - Wer die JSON-Datei von Hand ändert: Speichern lädt alle Widgets neu.
+
+## Neu in 1.5
+
+Umgesetzt sind die Punkte A1 bis A7 aus dem Vergleich mit Seelen UI.
+
+![Neue Widgets und Kalender, dunkel](docs/neu-1.5-dunkel.png)
+![Dasselbe in der hellen Variante](docs/neu-1.5-hell.png)
+
+*Beide Bilder stammen aus einem Linux-Testlauf (Qt „offscreen“, Widgets auf
+einen Farbverlauf montiert, Netzwerk-Verlauf mit Zufallswerten, Musik mit
+Beispieldaten).*
+
+- **Netzwerk** (Widget-Typ `network`): Download und Upload pro Sekunde, darunter
+  der Verlauf der letzten Minute (Fläche = Download, Linie = Upload). Wahlweise
+  alle Netzwerkkarten zusammen oder eine bestimmte. Werte aus
+  `psutil.net_io_counters`.
+- **Akku** (Widget-Typ `battery`): Ladestand, „lädt“ bzw. „voll“ am Netzteil,
+  sonst die Restlaufzeit, die Windows meldet. Werte aus `psutil.sensors_battery`;
+  ohne Akku steht dort „kein Akku gefunden“. Beide neuen Widgets stehen nach dem
+  Update ausgeschaltet in der Liste und lassen sich per Häkchen einschalten.
+- **Kalender** an Uhr, Datum und Großer Tag (abschaltbar pro Widget:
+  „Klick öffnet den Kalender“).
+- **Spulen im Musik-Widget:** Klick oder Ziehen auf dem Fortschrittsbalken.
+  Deskwerk fragt dafür die Windows-Eigenschaft `IsPlaybackPositionEnabled` ab
+  (https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionplaybackcontrols)
+  und spult über `TryChangePlaybackPositionAsync`. Erlaubt ein Player das
+  nicht, bleibt der Balken eine reine Anzeige. Mit echter Wiedergabe von
+  Spotify & Co. ist das noch nicht geprüft.
+- **Hell und Dunkel:** Tab Design → „Darstellung“: Dunkel (wie bisher), Hell
+  oder „Wie Windows“. Bei „Wie Windows“ liest Deskwerk den Farbmodus über Qt
+  (`QStyleHints.colorScheme`, https://doc.qt.io/qt-6/qstylehints.html#colorScheme-prop),
+  ersatzweise den Registry-Wert `AppsUseLightTheme`, und schaltet beim Wechsel
+  sofort um. Hell und Dunkel haben je ein eigenes Design (`theme` und
+  `theme_light`); der Tab Design bearbeitet das, das gerade wirkt. Die helle
+  Variante nutzt ein dunkleres Lila als Akzent, weil Gelb auf hellem Grund unter
+  4,5:1 Kontrast bleibt. Eigene Textfarben einzelner Widgets, die auf der hellen
+  Karte unter 3:1 Kontrast hätten (z. B. die gelbe Uhr), ersetzt Deskwerk im
+  hellen Modus durch die Standard-Textfarbe.
+- **Akzentfarbe aus dem Hintergrundbild:** Häkchen im Tab Design. Deskwerk
+  verkleinert das aktuelle Windows-Hintergrundbild, nimmt den häufigsten
+  kräftigen Farbton und verschiebt seine Helligkeit, bis Text in dieser Farbe
+  auf der Karte mindestens 4,5:1 Kontrast hat (WCAG AA). Geprüft wird alle
+  30 Sekunden und nach jedem Diashow-Wechsel. Beim Video-Hintergrund gibt es
+  kein Bild, dann gilt der normale Akzent. Der gespeicherte Akzent bleibt
+  unverändert.
+- **Drei Tastenkürzel:** nach vorn holen (`Strg + Alt + W`), aus- und
+  einblenden (`Strg + Alt + H`), Einstellungen (`Strg + Alt + S`). Jedes lässt
+  sich ändern oder leeren; doppelt vergebene Kürzel meldet der Tab Allgemein.
+  Strg + Alt mit Q, E oder M besser meiden: auf der deutschen Tastatur ergibt
+  AltGr (= Strg + Alt) damit @, € und µ.
 
 ## Großer Tag
 
@@ -126,6 +182,12 @@ pro Widget überschrieben werden.
 | `bigday` | `size`, `font`, `weight`, `spacing`, `lambda_a`, `show_date`, `show_time`, `date_format`, `time_format`, `time_dashes`, `time_color`, `cutout` |
 | `media`  | `width`, `cover`, `size` |
 | `image`  | `path` (Datei oder `deskwerk:ordner.png` / `deskwerk:web.png`), `width`, `cutout`, `link`, `caption`, `tooltip` |
+| `network` | `title`, `interface` (leer = alle), `graph`, `interval_ms`, `bar_width` |
+| `battery` | `title`, `interval_ms` (Standard 15000), `bar_width` |
+
+Uhr, Datum und Großer Tag haben zusätzlich `calendar` (Standard `true`).
+Programmweit unter `app`: `peek_hotkey`, `toggle_hotkey`, `settings_hotkey`,
+`theme_mode` (`dark`, `light`, `auto`), `accent_from_wallpaper`.
 
 Für alle Widgets: `opacity` (0–1), `background` (CSS-Farbe, z. B.
 `rgba(0,0,0,120)`), `border`, `color`, `accent`, `accent2`/`accent3`
@@ -204,8 +266,8 @@ set QT_QPA_PLATFORM=offscreen
 python -m pytest -q tests
 ```
 
-62 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
-Autostart, Kontraste und das Verhalten der Widgets. Die CI führt sie unter
+95 Tests für Konfiguration und Migration, Geometrie, Tastenkürzel, Energie,
+Autostart, Kontraste, Hell/Dunkel, Akzentfarbe und das Verhalten der Widgets. Die CI führt sie unter
 Linux und Windows aus.
 
 ## Technik und warum

@@ -168,7 +168,15 @@ class BaseWidget(QWidget):
 
     # --- Aussehen ---------------------------------------------------------
     def opt(self, key: str, default=None):
-        return self.spec.get(key, self.theme.get(key, default))
+        value = self.spec.get(key, self.theme.get(key, default))
+        if key == "color" and "color" in self.spec and self.has_card and self.theme.get("_mode") == "light":
+            # Eigene Textfarbe für dunkle Karten (z. B. Gelb) wäre auf der hellen Karte unlesbar:
+            # unter 3:1 Kontrast gilt im hellen Modus die Standard-Textfarbe.
+            card = style.over(style.parse_color(self.opt("background", style.WIDGET_THEME["background"])),
+                              QColor("#FFFFFF"))
+            if style.contrast_ratio(style.parse_color(value, style.TEXT), card) < 3.0:
+                return self.theme.get("color", default)
+        return value
 
     def apply_card_style(self) -> None:
         if self.has_card:
@@ -200,6 +208,10 @@ class BaseWidget(QWidget):
 
     def color(self, key: str, default: str) -> QColor:
         return style.parse_color(self.opt(key, default), default)
+
+    def groove(self) -> str:
+        """Farbe leerer Balken: auf hellen Karten dunkel getönt, sonst hell."""
+        return "rgba(0,0,0,30)" if self.theme.get("_mode") == "light" else "rgba(255,255,255,35)"
 
     def accent(self) -> QColor:
         return self.color("accent", style.YELLOW)

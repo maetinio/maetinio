@@ -55,13 +55,22 @@ class TimerWidget(BaseWidget):
         raise NotImplementedError
 
 
-class ClockWidget(TimerWidget):
+class CalendarClickMixin:
+    """Klick ohne Verschieben öffnet den Monatskalender (abschaltbar mit "calendar": false)."""
+
+    def clicked(self) -> None:
+        if self.spec.get("calendar", True):
+            from .calendar import toggle_calendar
+            toggle_calendar(self)
+
+
+class ClockWidget(CalendarClickMixin, TimerWidget):
     def setup(self) -> None:
         self.label = QLabel()
         self.label.setFont(self.font(self.spec.get("size", 48), bold=True))
         self.label.setAlignment(Qt.AlignCenter)
         if self.spec.get("color"):
-            self.label.setStyleSheet(f"color: {self.spec['color']};")
+            self.label.setStyleSheet(f"color: {self.opt('color')};")
         self.body.addWidget(self.label)
 
     def refresh(self) -> None:
@@ -71,7 +80,7 @@ class ClockWidget(TimerWidget):
         self.label.setText(QDateTime.currentDateTime().toString(fmt))
 
 
-class DateWidget(TimerWidget):
+class DateWidget(CalendarClickMixin, TimerWidget):
     default_interval = 30_000
 
     def setup(self) -> None:
@@ -112,7 +121,7 @@ class _Meter(QWidget):
         a = owner.color("accent2", style.BLUE).name()
         b = owner.color("accent3", style.PURPLE).name()
         self.bar.setStyleSheet(
-            "QProgressBar { background: rgba(255,255,255,35); border: none; border-radius: 4px; }"
+            f"QProgressBar {{ background: {owner.groove()}; border: none; border-radius: 4px; }}"
             " QProgressBar::chunk { border-radius: 4px; background: qlineargradient("
             f"x1:0, y1:0, x2:1, y2:0, stop:0 {a}, stop:1 {b}); }}"
         )

@@ -81,50 +81,80 @@ def raise_without_focus(win_id: int) -> None:
 
 
 class HotkeyListener(QObject):
-    """Globales Tastenkürzel in einem eigenen Thread mit Nachrichtenschleife."""
+    """Globale Tastenkürzel in einem eigenen Thread mit Nachrichtenschleife.
 
-    triggered = Signal()
+    Seit 1.5 mehrere Kürzel: `start({name: (mods, vk)})` registriert alle
+    (RegisterHotKey mit je eigener Nummer), `triggered(name)` meldet, welches
+    gedrückt wurde. `errors[name]` nennt den Grund, falls eines belegt ist.
+    """
+
+    triggered = Signal(str)
     WM_HOTKEY, WM_QUIT = 0x0312, 0x0012
 
     def __init__(self):
         super().__init__()
-        self.registered = False
-        self.error = ""
+        self.active: set[str] = set()
+        self.errors: dict[str, str] = {}
+        self._ids: dict[int, str] = {}
         self._thread: threading.Thread | None = None
         self._tid = 0
         self._ready = threading.Event()
 
-    def start(self, mods: int, vk: int) -> bool:
+    # Kompatibilität mit 1.3/1.4: "registered"/"error" beziehen sich auf die Peek-Taste
+    @property
+    def registered(self) -> bool:
+        return "peek" in self.active
+
+    @property
+    def error(self) -> str:
+        return self.errors.get("peek", "")
+
+    def is_active(self, name: str) -> bool:
+        return name in self.active
+
+    def start(self, bindings: dict[str, tuple[int, int]]) -> set[str]:
         self.stop()
+        self.errors = {}
+        if not bindings:
+            return set()
         if not IS_WINDOWS:
-            self.error = "nur unter Windows"
-            return False
+            self.errors = {name: "nur unter Windows" for name in bindings}
+            return set()
         self._ready.clear()
-        self._thread = threading.Thread(target=self._run, args=(mods, vk), name="deskwerk-hotkey", daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(dict(bindings),), name="deskwerk-hotkey",
+                                        daemon=True)
         self._thread.start()
         self._ready.wait(2.0)
-        return self.registered
+        return set(self.active)
 
-    def _run(self, mods: int, vk: int) -> None:
+    def _run(self, bindings: dict[str, tuple[int, int]]) -> None:
         from .hotkeys import MOD_NOREPEAT
         self._tid = _kernel32.GetCurrentThreadId()
-        self.registered = bool(_user32.RegisterHotKey(None, 1, mods | MOD_NOREPEAT, vk))
-        self.error = "" if self.registered else f"Tastenkürzel belegt (Fehler {ctypes.get_last_error()})"
+        self._ids = {}
+        active = set()
+        for number, (name, (mods, vk)) in enumerate(bindings.items(), start=1):
+            if _user32.RegisterHotKey(None, number, mods | MOD_NOREPEAT, vk):
+                self._ids[number] = name
+                active.add(name)
+            else:
+                self.errors[name] = f"Tastenkürzel belegt (Fehler {ctypes.get_last_error()})"
+        self.active = active
         self._ready.set()
-        if not self.registered:
+        if not self._ids:
             return
         msg = wintypes.MSG()
         while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == self.WM_HOTKEY:
-                self.triggered.emit()
-        _user32.UnregisterHotKey(None, 1)
+            if msg.message == self.WM_HOTKEY and int(msg.wParam) in self._ids:
+                self.triggered.emit(self._ids[int(msg.wParam)])
+        for number in self._ids:
+            _user32.UnregisterHotKey(None, number)
 
     def stop(self) -> None:
         if IS_WINDOWS and self._thread and self._thread.is_alive() and self._tid:
             _user32.PostThreadMessageW(self._tid, self.WM_QUIT, 0, 0)
             self._thread.join(1.0)
         self._thread = None
-        self.registered = False
+        self.active = set()
 
 
 # --- Hintergrundbild (Diashow) ------------------------------------------------

@@ -16,7 +16,8 @@ def _data(widgets):
 
 def test_default_widgets_are_created(make_app):
     dw = make_app()
-    assert len(dw.widgets) == len(config.DEFAULT_CONFIG["widgets"])
+    enabled = [s for s in config.DEFAULT_CONFIG["widgets"] if s.get("enabled", True)]
+    assert len(dw.widgets) == len(enabled)
     assert all(w.isVisible() for w in dw.widgets)
 
 

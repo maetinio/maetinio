@@ -65,6 +65,7 @@ jobs:
           if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
           if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (@($r.hotkeys_active).Count -lt 3) { Write-Warning "Nicht alle Tastenkürzel aktiv: $($r.hotkey_errors | ConvertTo-Json -Compress)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
           if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
@@ -90,6 +91,7 @@ jobs:
           if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
           if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (@($r.hotkeys_active).Count -lt 3) { Write-Warning "Nicht alle Tastenkürzel aktiv: $($r.hotkey_errors | ConvertTo-Json -Compress)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
           if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }

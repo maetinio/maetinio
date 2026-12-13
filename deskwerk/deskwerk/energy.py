@@ -11,6 +11,11 @@ APP_DEFAULTS = {
     "desktop_raise": True,      # Desktop im Vordergrund (Win+D): Widgets nach vorn holen
     "peek_hotkey": "Ctrl+Alt+W",
     "peek_seconds": 5,
+    # seit 1.5
+    "toggle_hotkey": "Ctrl+Alt+H",      # alle Widgets aus- und wieder einblenden
+    "settings_hotkey": "Ctrl+Alt+S",    # Einstellungen öffnen
+    "theme_mode": "dark",               # dark, light oder auto (wie Windows)
+    "accent_from_wallpaper": False,     # Akzentfarbe aus dem Hintergrundbild
 }
 
 

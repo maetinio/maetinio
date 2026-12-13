@@ -11,7 +11,7 @@ from .energy import APP_DEFAULTS
 from .style import WIDGET_THEME
 
 DEFAULT_CONFIG = {
-    "version": 4,
+    "version": 5,
     "app": dict(APP_DEFAULTS),
     "theme": dict(WIDGET_THEME),
     "widgets": [
@@ -28,6 +28,8 @@ DEFAULT_CONFIG = {
         {"type": "bigday", "x": 820, "y": 140, "size": 56, "cutout": True,
          "font": "Lexend Zetta", "weight": "extralight"},
         {"type": "media", "x": 900, "y": 420, "width": 300},
+        {"type": "network", "x": 80, "y": 500, "enabled": False},
+        {"type": "battery", "x": 420, "y": 500, "enabled": False},
     ],
 }
 
@@ -41,12 +43,15 @@ NEW_WIDGET = {
     "image": {"type": "image", "path": "", "width": 128, "cutout": True, "link": ""},
     "bigday": {"type": "bigday", "size": 64, "cutout": True, "font": "Lexend Zetta", "weight": "extralight"},
     "media": {"type": "media", "width": 300},
+    "network": {"type": "network", "graph": True},
+    "battery": {"type": "battery"},
 }
 
 TYPE_NAMES = {
     "clock": "Uhr", "date": "Datum", "system": "CPU & RAM",
     "disk": "Laufwerk", "text": "Text", "image": "Bild / Verknüpfung",
     "bigday": "Großer Tag", "media": "Musik",
+    "network": "Netzwerk", "battery": "Akku",
 }
 
 
@@ -70,10 +75,15 @@ def load(path: Path) -> dict:
     changed = _migrate_from_1_0(data)
     changed = _migrate_to_3(data) or changed
     changed = _migrate_to_4(data) or changed
+    changed = _migrate_to_5(data) or changed
     if changed:
         save(path, data)
     for key, value in DEFAULT_CONFIG["theme"].items():
         data["theme"].setdefault(key, value)
+    from .appearance import LIGHT_THEME
+    data.setdefault("theme_light", {})
+    for key, value in LIGHT_THEME.items():
+        data["theme_light"].setdefault(key, value)
     data.setdefault("app", {})
     for key, value in APP_DEFAULTS.items():
         data["app"].setdefault(key, value)
@@ -132,6 +142,19 @@ def _migrate_to_4(data: dict) -> bool:
     if data["theme"].get("background") == _OLD_BACKGROUND:
         data["theme"]["background"] = WIDGET_THEME["background"]
     data["version"] = 4
+    return True
+
+
+def _migrate_to_5(data: dict) -> bool:
+    """1.5: Netzwerk und Akku einmalig in die Liste aufnehmen, aber ausgeschaltet
+    (ein Akku-Widget ist auf einem Rechner ohne Akku nutzlos)."""
+    if int(data.get("version") or 0) >= 5:
+        return False
+    have = {s.get("type") for s in data["widgets"]}
+    for spec in DEFAULT_CONFIG["widgets"]:
+        if spec["type"] in ("network", "battery") and spec["type"] not in have:
+            data["widgets"].append(dict(spec))
+    data["version"] = 5
     return True
 
 
