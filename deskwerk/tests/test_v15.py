@@ -247,3 +247,46 @@ def test_design_tab_switches_to_light(make_app, qapp):
     s._apply_scheme()
     assert dw.data["theme_light"]["accent"] == appearance.LIGHT_THEME["accent"]
     s.close()
+
+
+# --- Umbenennung in Desk Coordinator (1.5.1) -----------------------------------------
+def test_new_name_and_paths():
+    import deskwerk
+    from deskwerk import autostart
+    assert deskwerk.APP_NAME == "Desk Coordinator" and deskwerk.APP_ID == "DeskCoordinator"
+    assert autostart.NAME == "DeskCoordinator" and autostart.LEGACY_NAME == "Deskwerk"
+    # unter Windows %APPDATA%\\DeskCoordinator bzw. %APPDATA%\\Deskwerk, sonst kleingeschrieben
+    assert config.default_config_path().parent.name.lower() == "deskcoordinator"
+    assert config.legacy_config_path().parent.name.lower() == "deskwerk"
+
+
+def test_adopt_legacy_copies_folder_and_rewrites_paths(tmp_path):
+    old_dir = tmp_path / "Deskwerk"
+    (old_dir / "hintergrund").mkdir(parents=True)
+    (old_dir / "hintergrund" / "a.jpg").write_bytes(b"x")
+    data = copy.deepcopy(config.DEFAULT_CONFIG)
+    data["background"] = {"mode": "slideshow", "images": [str(old_dir / "hintergrund" / "a.jpg")],
+                          "video": "D:/Videos/v.mp4"}
+    config.save(old_dir / "config.json", data)
+    new = tmp_path / "DeskCoordinator" / "config.json"
+    assert config.adopt_legacy(new, old_dir / "config.json")
+    moved = config.load(new)
+    assert moved["background"]["images"] == [str(tmp_path / "DeskCoordinator" / "hintergrund" / "a.jpg")]
+    assert moved["background"]["video"] == "D:/Videos/v.mp4"  # Pfade außerhalb bleiben
+    assert (tmp_path / "DeskCoordinator" / "hintergrund" / "a.jpg").exists()
+    assert (old_dir / "config.json").exists()  # alter Ordner bleibt
+    assert not config.adopt_legacy(new, old_dir / "config.json")  # nur einmal
+
+
+def test_adopt_legacy_without_old_config(tmp_path):
+    assert not config.adopt_legacy(tmp_path / "neu" / "config.json", tmp_path / "alt" / "config.json")
+    assert not (tmp_path / "neu").exists()
+
+
+def test_autostart_entry_moves_to_new_name():
+    from deskwerk import autostart
+    new, old = autostart.MemoryStore(), autostart.MemoryStore()
+    assert not autostart.adopt_legacy(store=new, legacy_store=old)
+    old.set('"C:/Alt/Deskwerk.exe"')
+    assert autostart.adopt_legacy(store=new, legacy_store=old)
+    assert old.get() is None and new.get()

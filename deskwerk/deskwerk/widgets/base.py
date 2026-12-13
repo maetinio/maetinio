@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QFont, QIcon, QMouseEvent, QPainter, QPainterP
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFrame, QGraphicsDropShadowEffect, QMenu, QToolButton, QVBoxLayout, QWidget
 
-from .. import geometry, style
+from .. import APP_NAME, geometry, style
 
 
 def lock_icon(locked: bool, color: QColor, size: int = 32) -> QIcon:
@@ -78,8 +78,8 @@ class BaseWidget(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         from ..config import TYPE_NAMES
         kind_name = TYPE_NAMES.get(spec.get("type"), spec.get("type", "Widget"))
-        self.setWindowTitle(f"Deskwerk – {kind_name}")
-        self.setAccessibleName(f"Deskwerk-Widget {kind_name}")
+        self.setWindowTitle(f"{APP_NAME} – {kind_name}")
+        self.setAccessibleName(f"{APP_NAME}-Widget {kind_name}")
 
         self.card = QFrame(self)
         self.card.setObjectName("card")

@@ -11,7 +11,7 @@ from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import __version__, appearance, autostart, background, config, energy, fonts, hotkeys, style, winapi
+from . import APP_NAME, __version__, appearance, autostart, background, config, energy, fonts, hotkeys, style, winapi
 from .widgets import REGISTRY
 
 
@@ -80,7 +80,7 @@ class Deskwerk:
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(app_icon())
-            self.tray.setToolTip("Deskwerk – Klick öffnet die Einstellungen")
+            self.tray.setToolTip(f"{APP_NAME} – Klick öffnet die Einstellungen")
             menu = QMenu()
             menu.setStyleSheet(style.MENU_QSS)
             self.fill_menu(menu)
@@ -150,7 +150,7 @@ class Deskwerk:
         try:
             self.data = config.load(self.path)
         except Exception as exc:  # fehlerhaftes JSON: alte Widgets behalten
-            QMessageBox.warning(None, "Deskwerk", f"Konfiguration fehlerhaft:\n{exc}")
+            QMessageBox.warning(None, APP_NAME, f"Konfiguration fehlerhaft:\n{exc}")
             return
         self._last_written = self.path.read_bytes()
         self._update_appearance(rebuild=False)
@@ -379,8 +379,8 @@ class Deskwerk:
         if MediaBackend._instance is not None:
             MediaBackend._instance.paused = paused
         if self.tray:
-            self.tray.setToolTip("Deskwerk – pausiert: " + self.pause_reason if paused
-                                 else "Deskwerk – Klick öffnet die Einstellungen")
+            self.tray.setToolTip(f"{APP_NAME} – pausiert: " + self.pause_reason if paused
+                                 else f"{APP_NAME} – Klick öffnet die Einstellungen")
 
     def set_saving(self, saving: bool) -> None:
         if saving == self.saving:
@@ -428,11 +428,22 @@ class Deskwerk:
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Deskwerk")
+    app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     families = fonts.load_all()
     path = config.resolve_path(sys.argv)
+    if path == config.default_config_path():
+        # Umbenennung Deskwerk -> Desk Coordinator: alte Einstellungen und Autostart übernehmen
+        try:
+            config.adopt_legacy(path)
+        except OSError:
+            pass
+        if autostart.supported():
+            try:
+                autostart.adopt_legacy()
+            except OSError:
+                pass
     dw = Deskwerk(app, path, families)
     app.aboutToQuit.connect(dw.hotkey.stop)
 

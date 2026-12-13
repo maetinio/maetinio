@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import appearance, autostart, config, hotkeys, paths, style
+from . import APP_NAME, appearance, autostart, config, hotkeys, paths, style
 
 THEME_DEFAULT = "(Design-Standard)"
 
@@ -92,7 +92,7 @@ class SettingsWindow(QWidget):
         self.families = families
         self.setObjectName("settingsRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setWindowTitle("Deskwerk – Einstellungen")
+        self.setWindowTitle(f"{APP_NAME} – Einstellungen")
         self.setStyleSheet(style.SETTINGS_QSS)
         self.resize(920, 640)
         self._save_timer = QTimer(self, singleShot=True, interval=350)
@@ -105,7 +105,7 @@ class SettingsWindow(QWidget):
         root.setSpacing(12)
 
         head = QHBoxLayout()
-        title = QLabel("DESKWERK")
+        title = QLabel(APP_NAME.upper())
         title.setObjectName("title")
         sub = QLabel("Wähle, was auf deinem Desktop liegt.")
         sub.setObjectName("subtitle")
@@ -220,7 +220,7 @@ class SettingsWindow(QWidget):
             return box
 
         section("START")
-        self.autostart_box = QCheckBox("Deskwerk mit Windows starten")
+        self.autostart_box = QCheckBox(f"{APP_NAME} mit Windows starten")
         self.autostart_box.setEnabled(autostart.supported())
         self.autostart_box.setChecked(autostart.is_enabled())
         self.autostart_box.toggled.connect(self._toggle_autostart)

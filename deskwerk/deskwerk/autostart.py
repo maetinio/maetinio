@@ -4,31 +4,37 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from . import APP_ID, LEGACY_ID
+
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-NAME = "Deskwerk"
+NAME = APP_ID              # "DeskCoordinator"
+LEGACY_NAME = LEGACY_ID    # "Deskwerk", bis 1.5.0
 
 
 class RegistryStore:
-    """Echte Registry (nur Windows)."""
+    """Echte Registry (nur Windows), ein Wert unter dem Run-Schlüssel."""
+
+    def __init__(self, name: str = NAME):
+        self.name = name
 
     def get(self) -> str | None:
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-                return winreg.QueryValueEx(key, NAME)[0]
+                return winreg.QueryValueEx(key, self.name)[0]
         except OSError:
             return None
 
     def set(self, value: str) -> None:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, value)
+            winreg.SetValueEx(key, self.name, 0, winreg.REG_SZ, value)
 
     def delete(self) -> None:
         import winreg
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.DeleteValue(key, NAME)
+                winreg.DeleteValue(key, self.name)
         except OSError:
             pass
 
@@ -50,6 +56,7 @@ class MemoryStore:
 
 
 _default_store = RegistryStore() if sys.platform == "win32" else MemoryStore()
+_legacy_store = RegistryStore(LEGACY_NAME) if sys.platform == "win32" else MemoryStore()
 
 
 def supported() -> bool:
@@ -87,3 +94,16 @@ def disable(store=None) -> None:
 
 def current(store=None) -> str | None:
     return (store or _default_store).get()
+
+
+def adopt_legacy(config_path: Path | None = None, store=None, legacy_store=None) -> bool:
+    """War der alte Eintrag "Deskwerk" gesetzt: entfernen und als "DeskCoordinator" neu anlegen.
+
+    Der neue Eintrag zeigt auf das Programm, das gerade läuft (die neue EXE).
+    """
+    legacy_store = legacy_store or _legacy_store
+    if not legacy_store.get():
+        return False
+    legacy_store.delete()
+    enable(config_path, store)
+    return True

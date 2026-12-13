@@ -23,7 +23,7 @@ def test_default_widgets_are_created(make_app):
 
 def test_every_widget_has_an_accessible_name(make_app):
     dw = make_app()
-    assert all(w.accessibleName().startswith("Deskwerk-Widget") for w in dw.widgets)
+    assert all(w.accessibleName().startswith("Desk Coordinator-Widget") for w in dw.widgets)
 
 
 def test_offscreen_widget_is_moved_onto_screen(make_app, qapp):

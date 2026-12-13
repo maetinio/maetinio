@@ -1,4 +1,7 @@
-# Deskwerk
+# Desk Coordinator
+
+*Bis Version 1.5.0 hieß das Programm „Deskwerk“. Der Ordner im Repository und
+das Python-Paket heißen weiterhin `deskwerk`.*
 
 Ein eigenes, kleines Programm für Desktop-Widgets unter Windows: randlose,
 halbtransparente Kacheln (Uhr, Datum, CPU/RAM, Laufwerk, Text, Bild), die auf
@@ -15,10 +18,10 @@ Widgets wurden auf einen Farbverlauf montiert).*
 ## Starten mit der fertigen EXE (Windows)
 
 Der Workflow `.github/workflows/deskwerk-windows.yml` baut bei jeder Änderung
-auf einem Windows-Server von GitHub eine `Deskwerk.exe` (PyInstaller, eine
+auf einem Windows-Server von GitHub eine `DeskCoordinator.exe` (PyInstaller, eine
 Datei, ohne Konsolenfenster), startet sie dort testweise und legt sie als
-Artefakt **Deskwerk-windows** ab (GitHub → Actions → letzter Lauf → Artifacts).
-ZIP entpacken, `Deskwerk.exe` doppelklicken. Python ist dafür nicht nötig.
+Artefakt **DeskCoordinator-windows** ab (GitHub → Actions → letzter Lauf → Artifacts).
+ZIP entpacken, `DeskCoordinator.exe` doppelklicken. Python ist dafür nicht nötig.
 
 Windows SmartScreen kann beim ersten Start warnen, weil die EXE nicht signiert
 ist („Weitere Informationen“ → „Trotzdem ausführen“).
@@ -35,13 +38,13 @@ py -m deskwerk
 
 Ohne Konsolenfenster: `run.pyw` doppelklicken (wird mit `pythonw` geöffnet).
 
-Beim ersten Start legt Deskwerk `%APPDATA%\Deskwerk\config.json` mit fünf
+Beim ersten Start legt Desk Coordinator `%APPDATA%\DeskCoordinator\config.json` mit fünf
 Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
 `py -m deskwerk C:\pfad\meine-config.json`.
 
 ## Bedienung
 
-- **Einstellungen:** Klick auf das Deskwerk-Symbol im Infobereich der
+- **Einstellungen:** Klick auf das Desk-Coordinator-Symbol im Infobereich der
   Taskleiste (bei Bedarf über den Pfeil `^` ausklappen). Beim allerersten
   Start öffnet sich das Fenster von selbst.
   - Tab **Widgets:** Häkchen = auf dem Desktop sichtbar. „+ Widget“ legt neue
@@ -70,6 +73,21 @@ Beispiel-Widgets an. Eine andere Datei lässt sich als Argument übergeben:
   alle sperren, Konfigurationsdatei öffnen, neu laden, beenden.
 - Wer die JSON-Datei von Hand ändert: Speichern lädt alle Widgets neu.
 
+## Umbenennung in Desk Coordinator (1.5.1)
+
+- Programm, Fenster, Tray-Symbol und EXE heißen jetzt Desk Coordinator
+  (`DeskCoordinator.exe`), das Artefakt der CI `DeskCoordinator-windows`.
+- Einstellungen liegen jetzt unter `%APPDATA%\DeskCoordinator`. Beim ersten
+  Start kopiert Desk Coordinator den alten Ordner `%APPDATA%\Deskwerk`
+  komplett dorthin (auch die Diashow-Bilder) und passt die Pfade in der
+  `config.json` an. Der alte Ordner bleibt unverändert liegen und kann später
+  von Hand gelöscht werden.
+- War „Mit Windows starten“ eingeschaltet, ersetzt Desk Coordinator den alten
+  Autostart-Eintrag `Deskwerk` durch `DeskCoordinator`, der auf die neue EXE
+  zeigt.
+- Die alte `Deskwerk.exe` vor dem ersten Start der neuen über das Tray-Menü
+  „Beenden“ schließen, sonst liegen alle Widgets doppelt auf dem Desktop.
+
 ## Neu in 1.5
 
 Umgesetzt sind die Punkte A1 bis A7 aus dem Vergleich mit Seelen UI.
@@ -92,22 +110,22 @@ Beispieldaten).*
 - **Kalender** an Uhr, Datum und Großer Tag (abschaltbar pro Widget:
   „Klick öffnet den Kalender“).
 - **Spulen im Musik-Widget:** Klick oder Ziehen auf dem Fortschrittsbalken.
-  Deskwerk fragt dafür die Windows-Eigenschaft `IsPlaybackPositionEnabled` ab
+  Desk Coordinator fragt dafür die Windows-Eigenschaft `IsPlaybackPositionEnabled` ab
   (https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssessionplaybackcontrols)
   und spult über `TryChangePlaybackPositionAsync`. Erlaubt ein Player das
   nicht, bleibt der Balken eine reine Anzeige. Mit echter Wiedergabe von
   Spotify & Co. ist das noch nicht geprüft.
 - **Hell und Dunkel:** Tab Design → „Darstellung“: Dunkel (wie bisher), Hell
-  oder „Wie Windows“. Bei „Wie Windows“ liest Deskwerk den Farbmodus über Qt
+  oder „Wie Windows“. Bei „Wie Windows“ liest Desk Coordinator den Farbmodus über Qt
   (`QStyleHints.colorScheme`, https://doc.qt.io/qt-6/qstylehints.html#colorScheme-prop),
   ersatzweise den Registry-Wert `AppsUseLightTheme`, und schaltet beim Wechsel
   sofort um. Hell und Dunkel haben je ein eigenes Design (`theme` und
   `theme_light`); der Tab Design bearbeitet das, das gerade wirkt. Die helle
   Variante nutzt ein dunkleres Lila als Akzent, weil Gelb auf hellem Grund unter
   4,5:1 Kontrast bleibt. Eigene Textfarben einzelner Widgets, die auf der hellen
-  Karte unter 3:1 Kontrast hätten (z. B. die gelbe Uhr), ersetzt Deskwerk im
+  Karte unter 3:1 Kontrast hätten (z. B. die gelbe Uhr), ersetzt Desk Coordinator im
   hellen Modus durch die Standard-Textfarbe.
-- **Akzentfarbe aus dem Hintergrundbild:** Häkchen im Tab Design. Deskwerk
+- **Akzentfarbe aus dem Hintergrundbild:** Häkchen im Tab Design. Desk Coordinator
   verkleinert das aktuelle Windows-Hintergrundbild, nimmt den häufigsten
   kräftigen Farbton und verschiebt seine Helligkeit, bis Text in dieser Farbe
   auf der Karte mindestens 4,5:1 Kontrast hat (WCAG AA). Geprüft wird alle
@@ -131,7 +149,7 @@ Farben lassen sich in den Einstellungen ändern.
 ## Musik
 
 Widget-Typ „Musik“: Cover, Titel, Interpret, Fortschritt sowie Zurück,
-Play/Pause und Weiter für das, was gerade läuft. Deskwerk nutzt dafür die
+Play/Pause und Weiter für das, was gerade läuft. Desk Coordinator nutzt dafür die
 Windows-Mediensteuerung (`GlobalSystemMediaTransportControlsSessionManager`),
 über die sich Player wie Spotify oder Browser bei Windows anmelden. Zugriff aus Python über die pywinrt-Pakete
 (https://github.com/pywinrt/pywinrt).
@@ -160,11 +178,11 @@ Version in `fonts.json`. Lizenztext: https://openfontlicense.org/
 
 Widget-Typ „Bild / Verknüpfung“: am besten ein PNG mit transparentem
 Hintergrund wählen, dann schwebt nur das Motiv auf dem Desktop
-(„Ausgeschnitten“ ist voreingestellt). Deskwerk stellt Bilder nicht selbst
+(„Ausgeschnitten“ ist voreingestellt). Desk Coordinator stellt Bilder nicht selbst
 frei; ein bereits freigestelltes PNG ist nötig. Zwei Beispielbilder (Ordner,
 Web) sind dabei. Als Link geht eine Webadresse (`https://…`), eine Datei, ein
 Ordner oder ein Programm (`C:\Pfad\Programm.exe`); unter Windows öffnet
-Deskwerk lokale Ziele mit `os.startfile`, also wie ein Doppelklick im Explorer.
+Desk Coordinator lokale Ziele mit `os.startfile`, also wie ein Doppelklick im Explorer.
 
 ## Konfiguration
 
@@ -197,15 +215,15 @@ Für alle Widgets: `opacity` (0–1), `background` (CSS-Farbe, z. B.
 
 ## Mit Windows starten
 
-Seit 1.3: Häkchen „Deskwerk mit Windows starten“ im Tab **Allgemein**. Es
-schreibt den Eintrag `Deskwerk` unter
+Seit 1.3: Häkchen „Desk Coordinator mit Windows starten“ im Tab **Allgemein**. Es
+schreibt den Eintrag `DeskCoordinator` unter
 `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` und
 entfernt ihn wieder. Wird die EXE danach verschoben, das Häkchen einmal aus-
 und wieder einschalten.
 
-Alternativ von Hand: eine Verknüpfung auf `Deskwerk.exe` (oder `run.pyw`) in den Autostart-Ordner des Benutzers legen
+Alternativ von Hand: eine Verknüpfung auf `DeskCoordinator.exe` (oder `run.pyw`) in den Autostart-Ordner des Benutzers legen
 (`Win + R`, `shell:startup` eingeben, Verknüpfung hineinkopieren). Danach
-erscheint Deskwerk in der Windows-Liste der Autostart-Apps und lässt sich dort
+erscheint Desk Coordinator in der Windows-Liste der Autostart-Apps und lässt sich dort
 abschalten; Microsoft beschreibt diese Liste unter „Configure Startup
 applications in Windows“: https://support.microsoft.com/en-us/help/4558286
 
@@ -213,8 +231,8 @@ applications in Windows“: https://support.microsoft.com/en-us/help/4558286
 
 Tab **Hintergrund** im Einstellungsfenster:
 
-- **Diashow:** „Bilder hinzufügen …“ (mehrere auf einmal wählbar). Deskwerk
-  kopiert sie nach `%APPDATA%\Deskwerk\hintergrund` und setzt sie im
+- **Diashow:** „Bilder hinzufügen …“ (mehrere auf einmal wählbar). Desk Coordinator
+  kopiert sie nach `%APPDATA%\DeskCoordinator\hintergrund` und setzt sie im
   eingestellten Abstand als Windows-Hintergrundbild (`SystemParametersInfoW`,
   `SPI_SETDESKWALLPAPER`). Abstand in Stunden, 0,25 bis 168, wahlweise
   zufällig, nie zweimal dasselbe Bild hintereinander. Der Zeitpunkt des letzten
@@ -227,7 +245,7 @@ Tab **Hintergrund** im Einstellungsfenster:
   eingestellten Bildrate (Standard 30 Bilder/s). Es hält bei Vollbild,
   Präsentation und gesperrtem Bildschirm an, auf Wunsch auch im Akkubetrieb.
 - **Hinter die Desktop-Symbole:** Dafür gibt es keine offizielle
-  Windows-Schnittstelle. Deskwerk nutzt das unter Live-Wallpaper-Programmen
+  Windows-Schnittstelle. Desk Coordinator nutzt das unter Live-Wallpaper-Programmen
   übliche Vorgehen (Nachricht `0x052C` an `Progman`, dann klassisch in den
   `WorkerW`, ab Windows 11 24H2 als Layered-Kind von `Progman` unter
   `SHELLDLL_DefView`). Beschrieben z. B. von Abdelhamid Qaiss:
@@ -245,7 +263,7 @@ Tab **Hintergrund** im Einstellungsfenster:
 - **Sparmodus im Akkubetrieb:** CPU/RAM alle 4 statt jede Sekunde, Laufwerk
   alle 30 statt 10 Sekunden, Musik alle 3 statt jede Sekunde. Uhren laufen
   normal weiter.
-- **Desktop im Vordergrund (z. B. nach `Win + D`):** Deskwerk holt die Widgets
+- **Desktop im Vordergrund (z. B. nach `Win + D`):** Desk Coordinator holt die Widgets
   ohne Fokuswechsel nach oben (`SetWindowPos`), damit sie auf dem Desktop
   sichtbar sind. Erkannt wird das an den Fensterklassen `Progman`/`WorkerW`;
   das ist gängige Praxis, aber nicht offiziell dokumentiert, und auf echtem
@@ -304,7 +322,7 @@ Linux und Windows aus.
 ## Selbsttest
 
 Ist die Umgebungsvariable `DESKWERK_SELFTEST` auf einen Dateipfad gesetzt,
-öffnet Deskwerk das Einstellungsfenster, schreibt nach drei Sekunden einen
+öffnet Desk Coordinator das Einstellungsfenster, schreibt nach drei Sekunden einen
 kurzen JSON-Bericht (Version, Schriften, Widgets, sichtbare Fenster, geladene
 Bilder, Einstellungsfenster) dorthin und beendet sich. Das
 nutzt der Windows-Workflow.

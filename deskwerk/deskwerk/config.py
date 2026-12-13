@@ -20,7 +20,7 @@ DEFAULT_CONFIG = {
         {"type": "date", "x": 80, "y": 200, "format": "dddd, d. MMMM yyyy"},
         {"type": "system", "x": 80, "y": 260, "interval_ms": 1000},
         {"type": "disk", "x": 80, "y": 360, "path": "C:\\" if os.name == "nt" else "/"},
-        {"type": "text", "x": 80, "y": 420, "text": "Hallo von Deskwerk", "size": 16},
+        {"type": "text", "x": 80, "y": 420, "text": "Hallo von Desk Coordinator", "size": 16},
         {"type": "image", "x": 520, "y": 80, "path": "deskwerk:ordner.png", "width": 96,
          "cutout": True, "link": "~", "caption": "Mein Ordner"},
         {"type": "image", "x": 680, "y": 80, "path": "deskwerk:web.png", "width": 96,
@@ -55,13 +55,57 @@ TYPE_NAMES = {
 }
 
 
-def default_config_path() -> Path:
-    """%APPDATA%\\Deskwerk\\config.json unter Windows, sonst ~/.config/deskwerk."""
+def _config_base(app_id: str) -> Path:
     if os.name == "nt" and os.environ.get("APPDATA"):
-        base = Path(os.environ["APPDATA"]) / "Deskwerk"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "deskwerk"
-    return base / "config.json"
+        return Path(os.environ["APPDATA"]) / app_id
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / app_id.lower()
+
+
+def default_config_path() -> Path:
+    """%APPDATA%\\DeskCoordinator\\config.json unter Windows, sonst ~/.config/deskcoordinator."""
+    from . import APP_ID
+    return _config_base(APP_ID) / "config.json"
+
+
+def legacy_config_path() -> Path:
+    """Ort der Einstellungen bis 1.5.0 (Name "Deskwerk")."""
+    from . import LEGACY_ID
+    return _config_base(LEGACY_ID) / "config.json"
+
+
+def _replace_prefix(value, old: str, new: str):
+    """Pfade in der Konfiguration, die im alten Ordner liegen, auf den neuen umbiegen."""
+    if isinstance(value, str):
+        if os.path.normcase(value).startswith(os.path.normcase(old)):
+            return new + value[len(old):]
+        return value
+    if isinstance(value, list):
+        return [_replace_prefix(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: _replace_prefix(v, old, new) for k, v in value.items()}
+    return value
+
+
+def adopt_legacy(new_path: Path, old_path: Path | None = None) -> bool:
+    """Einmalig: Einstellungen des alten Namens übernehmen.
+
+    Nur wenn am neuen Ort noch nichts liegt. Der ganze alte Ordner wird kopiert
+    (auch die Diashow-Bilder), Pfade darin werden angepasst. Der alte Ordner
+    bleibt unverändert liegen, damit nichts verloren geht.
+    """
+    import shutil
+    old_path = old_path or legacy_config_path()
+    if new_path.exists() or not old_path.is_file():
+        return False
+    shutil.copytree(old_path.parent, new_path.parent, dirs_exist_ok=True)
+    try:
+        with new_path.open(encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return True  # kaputte alte Datei: so übernehmen, load() meldet den Fehler wie bisher
+    data = _replace_prefix(data, str(old_path.parent), str(new_path.parent))
+    save(new_path, data)
+    return True
 
 
 def load(path: Path) -> dict:

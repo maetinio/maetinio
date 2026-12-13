@@ -87,8 +87,8 @@ def test_autostart_enable_disable_with_memory_store():
 
 
 def test_autostart_command_frozen_exe():
-    assert autostart.command(frozen=True, executable="C:/Apps/Deskwerk.exe").startswith('"C:')
-    assert "Deskwerk.exe" in autostart.command(frozen=True, executable="C:/Apps/Deskwerk.exe")
+    assert autostart.command(frozen=True, executable="C:/Apps/DeskCoordinator.exe").startswith('"C:')
+    assert "DeskCoordinator.exe" in autostart.command(frozen=True, executable="C:/Apps/DeskCoordinator.exe")
 
 
 def test_autostart_command_source_uses_pythonw():

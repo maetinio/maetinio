@@ -1,4 +1,4 @@
-name: Deskwerk Windows-Build
+name: Desk Coordinator Windows-Build
 
 on:
   push:
@@ -73,7 +73,7 @@ jobs:
           if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
 
       - name: EXE bauen
-        run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
+        run: pyinstaller --noconfirm --onefile --noconsole --name DeskCoordinator --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
 
       - name: Selbsttest der EXE
         run: |
@@ -81,7 +81,7 @@ jobs:
           $env:DESKWERK_SELFTEST = "$PWD\selftest-exe.json"
           $env:DESKWERK_SELFTEST_VIDEO = "$PWD\tests\data\test.mp4"
           $env:DESKWERK_SELFTEST_WALLPAPER = "$PWD\deskwerk\assets\web.png"
-          $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
+          $p = Start-Process -FilePath dist\DeskCoordinator.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
           Get-Content selftest-exe.json
           $r = Get-Content selftest-exe.json | ConvertFrom-Json
           if ($r.visible -ne $r.expected_visible) { throw "Erwartet $($r.expected_visible) sichtbare Widgets, gefunden $($r.visible)" }
@@ -97,16 +97,16 @@ jobs:
           if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
           if (-not $r.wallpaper.set) { throw "Hintergrundbild für die Diashow ließ sich nicht setzen" }
           if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
-          (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
+          (Get-Item dist\DeskCoordinator.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
 
       - name: Paket zusammenstellen
         run: |
           New-Item -ItemType Directory pkg | Out-Null
-          Copy-Item dist\Deskwerk.exe, README.md, config.example.json pkg\
+          Copy-Item dist\DeskCoordinator.exe, README.md, config.example.json pkg\
           New-Item -ItemType Directory pkg\Schrift-Lizenzen | Out-Null
           Copy-Item deskwerk\fonts\*-LICENSE.txt pkg\Schrift-Lizenzen\
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Deskwerk-windows
+          name: DeskCoordinator-windows
           path: deskwerk/pkg/
