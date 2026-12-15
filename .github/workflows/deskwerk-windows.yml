@@ -3,6 +3,8 @@ name: Desk Coordinator Windows-Build
 on:
   push:
     paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
+    # Release: ein Tag "desk-coordinator-v<Version>" baut, prüft und veröffentlicht die ZIP
+    tags: ["desk-coordinator-v*"]
   pull_request:
     paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
   workflow_dispatch:
@@ -29,6 +31,8 @@ jobs:
 
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write   # nur für das Anlegen des Releases bei einem Tag
     defaults:
       run:
         shell: pwsh
@@ -110,3 +114,15 @@ jobs:
         with:
           name: DeskCoordinator-windows
           path: deskwerk/pkg/
+
+      - name: Release veröffentlichen (nur bei Tag)
+        if: startsWith(github.ref, 'refs/tags/desk-coordinator-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag -replace '^desk-coordinator-v', ''
+          Compress-Archive -Path pkg\* -DestinationPath "DeskCoordinator-$version-windows.zip"
+          gh release create $tag "DeskCoordinator-$version-windows.zip" --repo "${{ github.repository }}" `
+            --title "Desk Coordinator $version" `
+            --notes "Desk Coordinator $version für Windows (x64). ZIP entpacken und DeskCoordinator.exe starten. Die EXE ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen (Weitere Informationen, Trotzdem ausführen). Gebaut und geprüft vom Workflow Desk Coordinator Windows-Build."
