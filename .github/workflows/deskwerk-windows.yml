@@ -115,14 +115,22 @@ jobs:
           name: DeskCoordinator-windows
           path: deskwerk/pkg/
 
-      - name: Release veröffentlichen (nur bei Tag)
-        if: startsWith(github.ref, 'refs/tags/desk-coordinator-v')
+      - name: Release veröffentlichen
+        # bei einem Tag desk-coordinator-v<Version> oder einem Push, dessen Commit-Nachricht [release] enthält
+        if: startsWith(github.ref, 'refs/tags/desk-coordinator-v') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $version = $tag -replace '^desk-coordinator-v', ''
-          Compress-Archive -Path pkg\* -DestinationPath "DeskCoordinator-$version-windows.zip"
-          gh release create $tag "DeskCoordinator-$version-windows.zip" --repo "${{ github.repository }}" `
-            --title "Desk Coordinator $version" `
-            --notes "Desk Coordinator $version für Windows (x64). ZIP entpacken und DeskCoordinator.exe starten. Die EXE ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen (Weitere Informationen, Trotzdem ausführen). Gebaut und geprüft vom Workflow Desk Coordinator Windows-Build."
+          $version = (Select-String -Path deskwerk\__init__.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          $tag = "desk-coordinator-v$version"
+          $zip = "DeskCoordinator-$version-windows.zip"
+          Compress-Archive -Path pkg\* -DestinationPath $zip
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $zip --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+              --title "Desk Coordinator $version" `
+              --notes "Desk Coordinator $version für Windows (x64). ZIP entpacken und DeskCoordinator.exe starten. Die EXE ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen (Weitere Informationen, Trotzdem ausführen). Gebaut und geprüft vom Workflow Desk Coordinator Windows-Build."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release fehlgeschlagen" }
