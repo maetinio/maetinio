@@ -2,6 +2,8 @@ name: Desk Coordinator Windows-Build
 
 on:
   push:
+    # Ohne "branches" würde "tags" Branch-Pushes ganz abschalten
+    branches: ["**"]
     paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
     # Release: ein Tag "desk-coordinator-v<Version>" baut, prüft und veröffentlicht die ZIP
     tags: ["desk-coordinator-v*"]
