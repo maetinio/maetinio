@@ -11,7 +11,7 @@ from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMenu, QMessageBox, QSystemTrayIcon
 
-from . import __version__, autostart, background, config, energy, fonts, hotkeys, style, winapi
+from . import APP_NAME, __version__, appearance, autostart, background, config, energy, fonts, hotkeys, style, winapi
 from .widgets import REGISTRY
 
 
@@ -60,18 +60,27 @@ class Deskwerk:
         self._peek_timer = QTimer(singleShot=True)
         self._peek_timer.timeout.connect(self.end_peek)
         self.hotkey = winapi.HotkeyListener()
-        self.hotkey.triggered.connect(self.peek)
+        self.hotkey.triggered.connect(self._hotkey)
+        self.hidden = False             # alle Widgets per Tastenkürzel ausgeblendet
+        self.theme_mode = "dark"        # wirksame Variante: dark oder light
+        self.wallpaper_accent: str | None = None
+        self._wallpaper_key = None
+        self._appearance_age = 0
         self.slideshow: background.Slideshow | None = None
         self.video: background.VideoWallpaper | None = None
         self._battery = False
         self.reload()
         self.watcher.addPath(str(path.parent))
+        try:  # Windows-Farbmodus geändert: sofort umschalten (Qt 6.5+)
+            app.styleHints().colorSchemeChanged.connect(lambda _s: self._update_appearance())
+        except AttributeError:
+            pass
         self._rewatch()
 
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(app_icon())
-            self.tray.setToolTip("Deskwerk – Klick öffnet die Einstellungen")
+            self.tray.setToolTip(f"{APP_NAME} – Klick öffnet die Einstellungen")
             menu = QMenu()
             menu.setStyleSheet(style.MENU_QSS)
             self.fill_menu(menu)
@@ -91,6 +100,7 @@ class Deskwerk:
         for text, slot in (
             ("Einstellungen …", self.open_settings),
             ("Widgets nach vorn holen", self.peek),
+            ("Widgets aus- / einblenden", self.toggle_widgets),
             ("Alle sperren / entsperren", self.toggle_lock_all),
             (None, None),
             ("Konfigurationsdatei öffnen", self.open_config),
@@ -140,9 +150,10 @@ class Deskwerk:
         try:
             self.data = config.load(self.path)
         except Exception as exc:  # fehlerhaftes JSON: alte Widgets behalten
-            QMessageBox.warning(None, "Deskwerk", f"Konfiguration fehlerhaft:\n{exc}")
+            QMessageBox.warning(None, APP_NAME, f"Konfiguration fehlerhaft:\n{exc}")
             return
         self._last_written = self.path.read_bytes()
+        self._update_appearance(rebuild=False)
         self.rebuild()
         if self.settings and self.settings.isVisible():
             self.settings.refresh()
@@ -156,11 +167,67 @@ class Deskwerk:
         cls = REGISTRY.get(spec.get("type"))
         if cls is None or spec.get("enabled", True) is False:
             return None
-        w = cls(spec, self.data["theme"], on_changed=self._widget_changed, app_menu=self.fill_menu)
+        w = cls(spec, self.active_theme, on_changed=self._widget_changed, app_menu=self.fill_menu)
         w.set_saving(self.saving)
         w.set_paused(self.paused)
-        w.show()
+        if not self.hidden:
+            w.show()
         return w
+
+    # --- Hell/Dunkel und Akzentfarbe ----------------------------------------
+    @property
+    def active_theme(self) -> dict:
+        """Design der wirksamen Variante, ggf. mit der Akzentfarbe aus dem Hintergrundbild."""
+        return appearance.effective_theme(self.data, self.theme_mode, self.wallpaper_accent)
+
+    @property
+    def theme_key(self) -> str:
+        """Konfigurationsschlüssel des Designs, das gerade wirkt und im Tab Design bearbeitet wird."""
+        return appearance.theme_key(self.theme_mode)
+
+    def current_wallpaper(self) -> str:
+        """Bild, aus dem die Akzentfarbe kommt: Windows-Hintergrund (bei Diashow das aktuelle Bild)."""
+        return winapi.get_wallpaper()
+
+    def _update_appearance(self, rebuild: bool = True, wallpaper: str | None = None,
+                           system_light: bool | None = ...) -> bool:
+        """Modus und Akzentfarbe neu bestimmen; bei Änderung alle Widgets neu aufbauen.
+
+        Die Parameter dienen den Tests; im Betrieb werden die Werte abgefragt.
+        """
+        app = self.data.get("app", {})
+        light = appearance.system_prefers_light() if system_light is ... else system_light
+        mode = appearance.resolve_mode(app.get("theme_mode", "dark"), light)
+        accent = None
+        if app.get("accent_from_wallpaper"):
+            path = self.current_wallpaper() if wallpaper is None else wallpaper
+            try:
+                key = (path, os.path.getmtime(path), mode) if path else None
+            except OSError:
+                key = None
+            if key is not None and key == self._wallpaper_key:
+                accent = self.wallpaper_accent
+            else:
+                self._wallpaper_key = key
+                theme = appearance.effective_theme(self.data, mode)
+                color = appearance.accent_from_image(path, theme.get("background", "")) if key else None
+                accent = color.name() if color is not None else None
+        else:
+            self._wallpaper_key = None
+        changed = (mode, accent) != (self.theme_mode, self.wallpaper_accent)
+        self.theme_mode, self.wallpaper_accent = mode, accent
+        if changed and rebuild:
+            self.rebuild()
+            if self.settings and self.settings.isVisible():
+                self.settings.refresh()
+        return changed
+
+    def apply_appearance(self) -> None:
+        """Nach Änderungen im Tab Design (Modus, Akzent aus Bild): speichern und anwenden."""
+        self._save()
+        self._wallpaper_key = None  # Akzent sicher neu berechnen
+        if not self._update_appearance():
+            self.rebuild()
 
     def rebuild(self) -> None:
         """Alle Widgets neu aufbauen (Laden, Design-Änderungen)."""
@@ -197,13 +264,21 @@ class Deskwerk:
         """Programm-Einstellungen (Tastenkürzel, Energie) übernehmen."""
         if save:
             self._save()
-        parsed = hotkeys.parse(self.data["app"].get("peek_hotkey", ""))
-        if parsed:
-            self.hotkey.start(*parsed)
-        else:
-            self.hotkey.stop()
-            self.hotkey.error = "kein gültiges Tastenkürzel" if self.data["app"].get("peek_hotkey") else ""
+        valid, errors = hotkeys.bindings(self.data["app"])
+        self.hotkey.start(valid)
+        self.hotkey.errors.update(errors)
         self.check_environment()
+
+    def _hotkey(self, name: str) -> None:
+        {"peek": self.peek, "toggle": self.toggle_widgets, "settings": self.open_settings}.get(name, lambda: None)()
+
+    def toggle_widgets(self) -> None:
+        """Alle Widgets aus- bzw. wieder einblenden (wird nicht gespeichert)."""
+        self.hidden = not self.hidden
+        if self.hidden:
+            self.end_peek()
+        for w in self.widgets:
+            w.setVisible(not self.hidden)
 
     # --- Hintergrund: Diashow oder Video ------------------------------------
     @property
@@ -221,12 +296,18 @@ class Deskwerk:
             self.video.stop()
             self.video = None
         if mode == "slideshow" and self.slideshow is None:
-            self.slideshow = background.Slideshow(bg, self._save)
+            self.slideshow = background.Slideshow(bg, self._slideshow_changed)
             self.slideshow.start()
         elif mode == "video" and self.video is None and bg.get("video") and Path(bg["video"]).is_file():
             self.video = background.VideoWallpaper(bg["video"], int(bg.get("video_fps", 30)), attach=attach)
             self.video.start()
             self._update_video_pause()
+
+    def _slideshow_changed(self) -> None:
+        """Die Diashow hat ein neues Bild gesetzt: speichern, Akzentfarbe nachziehen."""
+        self._save()
+        if self.data["app"].get("accent_from_wallpaper"):
+            QTimer.singleShot(500, self._update_appearance)
 
     def _update_video_pause(self) -> None:
         if self.video is not None:
@@ -235,6 +316,8 @@ class Deskwerk:
 
     # --- Peek: Widgets kurz über alle Fenster holen ------------------------
     def peek(self) -> None:
+        if self.hidden:  # ausgeblendete Widgets zuerst wieder zeigen
+            self.toggle_widgets()
         self.peeking = True
         for w in self.widgets:
             w.set_peek(True)
@@ -269,6 +352,12 @@ class Deskwerk:
         self.set_saving(energy.should_save(battery, settings))
         if self.paused:
             return
+        self._appearance_age += 1
+        if self._appearance_age >= 30:  # Hintergrundbild und Farbmodus alle 30 Sekunden prüfen
+            self._appearance_age = 0
+            self._update_appearance()
+        if self.hidden:
+            return
         for w in self.widgets:  # minimierte Widgets (z. B. durch "Alle minimieren") zurückholen
             if w.isMinimized():
                 w.showNormal()
@@ -290,8 +379,8 @@ class Deskwerk:
         if MediaBackend._instance is not None:
             MediaBackend._instance.paused = paused
         if self.tray:
-            self.tray.setToolTip("Deskwerk – pausiert: " + self.pause_reason if paused
-                                 else "Deskwerk – Klick öffnet die Einstellungen")
+            self.tray.setToolTip(f"{APP_NAME} – pausiert: " + self.pause_reason if paused
+                                 else f"{APP_NAME} – Klick öffnet die Einstellungen")
 
     def set_saving(self, saving: bool) -> None:
         if saving == self.saving:
@@ -339,11 +428,22 @@ class Deskwerk:
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Deskwerk")
+    app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     families = fonts.load_all()
     path = config.resolve_path(sys.argv)
+    if path == config.default_config_path():
+        # Umbenennung Deskwerk -> Desk Coordinator: alte Einstellungen und Autostart übernehmen
+        try:
+            config.adopt_legacy(path)
+        except OSError:
+            pass
+        if autostart.supported():
+            try:
+                autostart.adopt_legacy()
+            except OSError:
+                pass
     dw = Deskwerk(app, path, families)
     app.aboutToQuit.connect(dw.hotkey.stop)
 
@@ -402,6 +502,9 @@ def main() -> int:
                 "peek_ok": bool(peek_ok) and bool(peek_back),
                 "hotkey_registered": dw.hotkey.registered,
                 "hotkey_error": dw.hotkey.error,
+                "hotkeys_active": sorted(dw.hotkey.active),
+                "hotkey_errors": dw.hotkey.errors,
+                "theme_mode": dw.theme_mode,
                 "autostart_ok": bool(auto.get("on") and auto.get("off")),
                 "notification_state": winapi.notification_state(),
                 "paused": dw.paused,

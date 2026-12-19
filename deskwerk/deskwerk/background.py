@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
-from . import winapi
+from . import APP_NAME, winapi
 
 DEFAULTS = {
     "mode": "off",            # off | slideshow | video
@@ -129,7 +129,7 @@ class VideoScreen(QWidget):
                          | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
-        self.setWindowTitle("Deskwerk – Video-Hintergrund")
+        self.setWindowTitle(f"{APP_NAME} – Video-Hintergrund")
         self.setGeometry(rect)
         self.screen_rect = QRect(rect)
         self.image = QImage()

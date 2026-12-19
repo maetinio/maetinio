@@ -4,7 +4,7 @@ Windows sammelt alle Player, die sich bei den System-Mediensteuerelementen
 anmelden (u. a. Spotify, Browser mit YouTube, Windows-Mediaplayer), unter
 GlobalSystemMediaTransportControlsSessionManager. Deskwerk liest dort Titel,
 Interpret, Cover und Fortschritt der aktuellen Sitzung und schickt Play/Pause,
-Weiter und Zurück dorthin. Python-Zugriff über die pywinrt-Pakete
+Weiter, Zurück und (seit 1.5) Spulen dorthin. Python-Zugriff über die pywinrt-Pakete
 (winrt-Windows.Media.Control, https://github.com/pywinrt/pywinrt).
 """
 from __future__ import annotations
@@ -40,6 +40,11 @@ def _seconds(value) -> float:
     return float(getattr(value, "duration", 0)) / 10_000_000  # TimeSpan in 100 ns
 
 
+def seek_ticks(start_seconds: float, target_seconds: float) -> int:
+    """Zielposition in Ticks (100 ns) für TryChangePlaybackPositionAsync."""
+    return int(round((float(start_seconds) + max(0.0, float(target_seconds))) * 10_000_000))
+
+
 class MediaBackend(QObject):
     """Fragt die aktuelle Sitzung im Hintergrund ab (eigener Thread)."""
 
@@ -66,11 +71,12 @@ class MediaBackend(QObject):
             threading.Thread(target=self._run, name="deskwerk-media", daemon=True).start()
 
     # --- Befehle aus der Oberfläche --------------------------------------
-    def command(self, name: str) -> None:
+    def command(self, name: str, value: float | None = None) -> None:
+        """toggle, next, previous oder seek (value = Sekunden ab Titelanfang)."""
         if self._loop is not None:
-            asyncio.run_coroutine_threadsafe(self._command(name), self._loop)
+            asyncio.run_coroutine_threadsafe(self._command(name, value), self._loop)
 
-    async def _command(self, name: str) -> None:
+    async def _command(self, name: str, value: float | None = None) -> None:
         session = self._manager.get_current_session() if self._manager else None
         if session is None:
             return
@@ -80,6 +86,10 @@ class MediaBackend(QObject):
             await session.try_skip_next_async()
         elif name == "previous":
             await session.try_skip_previous_async()
+        elif name == "seek" and value is not None:
+            # TryChangePlaybackPositionAsync erwartet Ticks (100 ns), gemessen wie StartTime/Position
+            start = _seconds(session.get_timeline_properties().start_time)
+            await session.try_change_playback_position_async(seek_ticks(start, value))
         await asyncio.sleep(0.25)
         await self._poll()
 
@@ -118,6 +128,7 @@ class MediaBackend(QObject):
             self._thumb_key = key
             self._thumb = await self._read_thumbnail(props.thumbnail)
         updated = getattr(timeline, "last_updated_time", None)
+        controls = getattr(playback, "controls", None)
         self._emit({
             "available": True,
             "error": "",
@@ -127,6 +138,8 @@ class MediaBackend(QObject):
             "artist": artist,
             "album": props.album_title or "",
             "playing": playback.playback_status == PlaybackStatus.PLAYING,
+            # meldet der Player, ob er Spulen erlaubt (IsPlaybackPositionEnabled)
+            "can_seek": bool(getattr(controls, "is_playback_position_enabled", False)),
             "position": _seconds(timeline.position),
             "duration": _seconds(timeline.end_time) - _seconds(timeline.start_time),
             "updated": updated.timestamp() if isinstance(updated, dt.datetime) else None,

@@ -37,3 +37,34 @@ def parse(text: str) -> tuple[int, int] | None:
     else:
         return None
     return mods, vk
+
+
+#: Aktionen mit eigenem Tastenkürzel: Name -> (Schlüssel in "app", Beschriftung)
+ACTIONS = {
+    "peek": ("peek_hotkey", "Widgets nach vorn holen"),
+    "toggle": ("toggle_hotkey", "Widgets aus- und einblenden"),
+    "settings": ("settings_hotkey", "Einstellungen öffnen"),
+}
+
+
+def bindings(app_settings: dict) -> tuple[dict[str, tuple[int, int]], dict[str, str]]:
+    """Alle gültigen Kürzel aus den Einstellungen und Fehler für die übrigen.
+
+    Leer = bewusst kein Kürzel (kein Fehler). Doppelt vergebene Kürzel gelten
+    nur für die erste Aktion.
+    """
+    valid: dict[str, tuple[int, int]] = {}
+    errors: dict[str, str] = {}
+    for name, (key, _label) in ACTIONS.items():
+        text = str(app_settings.get(key, "") or "").strip()
+        if not text:
+            continue
+        parsed = parse(text)
+        if parsed is None:
+            errors[name] = "kein gültiges Tastenkürzel"
+        elif parsed in valid.values():
+            other = next(n for n, v in valid.items() if v == parsed)
+            errors[name] = f"schon vergeben an „{ACTIONS[other][1]}“"
+        else:
+            valid[name] = parsed
+    return valid, errors

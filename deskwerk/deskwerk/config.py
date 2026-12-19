@@ -11,7 +11,7 @@ from .energy import APP_DEFAULTS
 from .style import WIDGET_THEME
 
 DEFAULT_CONFIG = {
-    "version": 4,
+    "version": 5,
     "app": dict(APP_DEFAULTS),
     "theme": dict(WIDGET_THEME),
     "widgets": [
@@ -20,7 +20,7 @@ DEFAULT_CONFIG = {
         {"type": "date", "x": 80, "y": 200, "format": "dddd, d. MMMM yyyy"},
         {"type": "system", "x": 80, "y": 260, "interval_ms": 1000},
         {"type": "disk", "x": 80, "y": 360, "path": "C:\\" if os.name == "nt" else "/"},
-        {"type": "text", "x": 80, "y": 420, "text": "Hallo von Deskwerk", "size": 16},
+        {"type": "text", "x": 80, "y": 420, "text": "Hallo von Desk Coordinator", "size": 16},
         {"type": "image", "x": 520, "y": 80, "path": "deskwerk:ordner.png", "width": 96,
          "cutout": True, "link": "~", "caption": "Mein Ordner"},
         {"type": "image", "x": 680, "y": 80, "path": "deskwerk:web.png", "width": 96,
@@ -28,6 +28,8 @@ DEFAULT_CONFIG = {
         {"type": "bigday", "x": 820, "y": 140, "size": 56, "cutout": True,
          "font": "Lexend Zetta", "weight": "extralight"},
         {"type": "media", "x": 900, "y": 420, "width": 300},
+        {"type": "network", "x": 80, "y": 500, "enabled": False},
+        {"type": "battery", "x": 420, "y": 500, "enabled": False},
     ],
 }
 
@@ -41,22 +43,69 @@ NEW_WIDGET = {
     "image": {"type": "image", "path": "", "width": 128, "cutout": True, "link": ""},
     "bigday": {"type": "bigday", "size": 64, "cutout": True, "font": "Lexend Zetta", "weight": "extralight"},
     "media": {"type": "media", "width": 300},
+    "network": {"type": "network", "graph": True},
+    "battery": {"type": "battery"},
 }
 
 TYPE_NAMES = {
     "clock": "Uhr", "date": "Datum", "system": "CPU & RAM",
     "disk": "Laufwerk", "text": "Text", "image": "Bild / Verknüpfung",
     "bigday": "Großer Tag", "media": "Musik",
+    "network": "Netzwerk", "battery": "Akku",
 }
 
 
-def default_config_path() -> Path:
-    """%APPDATA%\\Deskwerk\\config.json unter Windows, sonst ~/.config/deskwerk."""
+def _config_base(app_id: str) -> Path:
     if os.name == "nt" and os.environ.get("APPDATA"):
-        base = Path(os.environ["APPDATA"]) / "Deskwerk"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "deskwerk"
-    return base / "config.json"
+        return Path(os.environ["APPDATA"]) / app_id
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / app_id.lower()
+
+
+def default_config_path() -> Path:
+    """%APPDATA%\\DeskCoordinator\\config.json unter Windows, sonst ~/.config/deskcoordinator."""
+    from . import APP_ID
+    return _config_base(APP_ID) / "config.json"
+
+
+def legacy_config_path() -> Path:
+    """Ort der Einstellungen bis 1.5.0 (Name "Deskwerk")."""
+    from . import LEGACY_ID
+    return _config_base(LEGACY_ID) / "config.json"
+
+
+def _replace_prefix(value, old: str, new: str):
+    """Pfade in der Konfiguration, die im alten Ordner liegen, auf den neuen umbiegen."""
+    if isinstance(value, str):
+        if os.path.normcase(value).startswith(os.path.normcase(old)):
+            return new + value[len(old):]
+        return value
+    if isinstance(value, list):
+        return [_replace_prefix(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: _replace_prefix(v, old, new) for k, v in value.items()}
+    return value
+
+
+def adopt_legacy(new_path: Path, old_path: Path | None = None) -> bool:
+    """Einmalig: Einstellungen des alten Namens übernehmen.
+
+    Nur wenn am neuen Ort noch nichts liegt. Der ganze alte Ordner wird kopiert
+    (auch die Diashow-Bilder), Pfade darin werden angepasst. Der alte Ordner
+    bleibt unverändert liegen, damit nichts verloren geht.
+    """
+    import shutil
+    old_path = old_path or legacy_config_path()
+    if new_path.exists() or not old_path.is_file():
+        return False
+    shutil.copytree(old_path.parent, new_path.parent, dirs_exist_ok=True)
+    try:
+        with new_path.open(encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return True  # kaputte alte Datei: so übernehmen, load() meldet den Fehler wie bisher
+    data = _replace_prefix(data, str(old_path.parent), str(new_path.parent))
+    save(new_path, data)
+    return True
 
 
 def load(path: Path) -> dict:
@@ -70,10 +119,15 @@ def load(path: Path) -> dict:
     changed = _migrate_from_1_0(data)
     changed = _migrate_to_3(data) or changed
     changed = _migrate_to_4(data) or changed
+    changed = _migrate_to_5(data) or changed
     if changed:
         save(path, data)
     for key, value in DEFAULT_CONFIG["theme"].items():
         data["theme"].setdefault(key, value)
+    from .appearance import LIGHT_THEME
+    data.setdefault("theme_light", {})
+    for key, value in LIGHT_THEME.items():
+        data["theme_light"].setdefault(key, value)
     data.setdefault("app", {})
     for key, value in APP_DEFAULTS.items():
         data["app"].setdefault(key, value)
@@ -132,6 +186,19 @@ def _migrate_to_4(data: dict) -> bool:
     if data["theme"].get("background") == _OLD_BACKGROUND:
         data["theme"]["background"] = WIDGET_THEME["background"]
     data["version"] = 4
+    return True
+
+
+def _migrate_to_5(data: dict) -> bool:
+    """1.5: Netzwerk und Akku einmalig in die Liste aufnehmen, aber ausgeschaltet
+    (ein Akku-Widget ist auf einem Rechner ohne Akku nutzlos)."""
+    if int(data.get("version") or 0) >= 5:
+        return False
+    have = {s.get("type") for s in data["widgets"]}
+    for spec in DEFAULT_CONFIG["widgets"]:
+        if spec["type"] in ("network", "battery") and spec["type"] not in have:
+            data["widgets"].append(dict(spec))
+    data["version"] = 5
     return True
 
 

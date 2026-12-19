@@ -6,10 +6,11 @@ import time
 from PySide6.QtCore import QDateTime, QLocale, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap, QPolygonF
 from PySide6.QtCore import QPointF
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QVBoxLayout, QWidget
 
 from .. import style
 from .base import BaseWidget
+from .basic import CalendarClickMixin
 
 WEIGHTS = {"thin": QFont.Thin, "extralight": QFont.ExtraLight, "light": QFont.Light,
            "regular": QFont.Normal, "bold": QFont.Bold}
@@ -25,7 +26,7 @@ def styled_font(owner: BaseWidget, size: float, weight: str = "regular",
     return f
 
 
-class DayWidget(BaseWidget):
+class DayWidget(CalendarClickMixin, BaseWidget):
     """Großer Wochentag mit weitem Zeichenabstand, darunter Datum und Uhrzeit."""
 
     def __init__(self, spec: dict, theme: dict, **kw):
@@ -142,23 +143,15 @@ class MediaWidget(BaseWidget):
         top.addLayout(info, 1)
         self.body.addLayout(top)
 
-        a = self.color("accent2", style.BLUE).name()
-        b = self.color("accent3", style.PURPLE).name()
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 1000)
-        self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(4)
-        self.bar.setStyleSheet(
-            "QProgressBar { background: rgba(255,255,255,35); border: none; border-radius: 2px; }"
-            " QProgressBar::chunk { border-radius: 2px; background: qlineargradient("
-            f"x1:0, y1:0, x2:1, y2:0, stop:0 {a}, stop:1 {b}); }}")
+        self.bar = SeekBar(self.color("accent2", style.BLUE), self.color("accent3", style.PURPLE),
+                           self.color("accent", style.YELLOW), self._seek, style.parse_color(self.groove()))
         self.body.addWidget(self.bar)
         times = QHBoxLayout()
         self.pos_label = QLabel("0:00")
         self.len_label = QLabel("0:00")
         for lab in (self.pos_label, self.len_label):
             lab.setFont(self.font(8))
-            lab.setStyleSheet(f"color: {style.MUTED};")
+            lab.setStyleSheet(f"color: {'#5A5A78' if self.theme.get('_mode') == 'light' else style.MUTED};")
         times.addWidget(self.pos_label)
         times.addStretch(1)
         times.addWidget(self.len_label)
@@ -185,6 +178,15 @@ class MediaWidget(BaseWidget):
         self.tick = QTimer(self)
         self.tick.timeout.connect(self._update_progress)
         self.tick.start(500)
+
+    def _seek(self, fraction: float) -> None:
+        dur = float(self.state.get("duration") or 0)
+        if dur and self.state.get("can_seek"):
+            target = fraction * dur
+            self.backend.command("seek", target)
+            # sofort anzeigen; die nächste Abfrage bestätigt die echte Position
+            self.state = dict(self.state, position=target, updated=time.time())
+            self._update_progress()
 
     def _button(self, icon: QIcon, tip: str, slot, primary: bool = False) -> QToolButton:
         b = QToolButton()
@@ -218,6 +220,7 @@ class MediaWidget(BaseWidget):
             self._elide(self.title, state.get("title") or "Unbekannter Titel")
             self._elide(self.artist, state.get("artist") or state.get("app", ""))
         self.btn_play.setIcon(_icon("pause" if state.get("playing") else "play", QColor(style.BLACK)))
+        self.bar.set_seekable(bool(state.get("active") and state.get("can_seek") and state.get("duration")))
         self._set_cover(state.get("thumbnail") or b"")
         self._update_progress()
 
@@ -277,6 +280,93 @@ class MediaWidget(BaseWidget):
             self.backend.updated.disconnect(self.on_state)
         except (RuntimeError, TypeError):
             pass
+
+
+class SeekBar(QWidget):
+    """Fortschrittsbalken; erlaubt der Player Spulen, setzt ein Klick oder Ziehen die Position."""
+
+    def __init__(self, c1: QColor, c2: QColor, handle: QColor, on_seek, groove: QColor | None = None):
+        super().__init__()
+        self.groove = QColor(groove) if groove is not None else QColor(255, 255, 255, 35)
+        self.c1, self.c2, self.handle = QColor(c1), QColor(c2), QColor(handle)
+        self.on_seek = on_seek
+        self.value = 0          # 0 bis 1000
+        self.seekable = False
+        self.dragging = False
+        self.hover = False
+        self.setFixedHeight(14)
+        self.setMouseTracking(True)
+        self.setAccessibleName("Fortschritt")
+
+    def setValue(self, value: int) -> None:  # noqa: N802 (wie QProgressBar)
+        if not self.dragging:
+            self.value = max(0, min(1000, int(value)))
+            self.update()
+
+    def set_seekable(self, on: bool) -> None:
+        self.seekable = on
+        self.setCursor(Qt.PointingHandCursor if on else Qt.ArrowCursor)
+        self.setToolTip("Klicken oder ziehen zum Spulen" if on
+                        else "Dieser Player erlaubt kein Spulen")
+
+    def fraction_at(self, x: float) -> float:
+        return max(0.0, min(1.0, x / max(1, self.width())))
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        h = 6 if (self.hover or self.dragging) and self.seekable else 4
+        y = (self.height() - h) / 2
+        p.setPen(Qt.NoPen)
+        p.setBrush(self.groove)
+        p.drawRoundedRect(QRectF(0, y, self.width(), h), h / 2, h / 2)
+        done = self.width() * self.value / 1000
+        if done > 0:
+            from PySide6.QtGui import QLinearGradient
+            g = QLinearGradient(0, 0, self.width(), 0)
+            g.setColorAt(0, self.c1)
+            g.setColorAt(1, self.c2)
+            p.setBrush(g)
+            p.drawRoundedRect(QRectF(0, y, done, h), h / 2, h / 2)
+        if self.seekable and (self.hover or self.dragging):
+            p.setBrush(self.handle)
+            p.drawEllipse(QPointF(max(5.0, min(self.width() - 5.0, done)), self.height() / 2), 5, 5)
+        p.end()
+
+    def enterEvent(self, event) -> None:
+        self.hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if self.seekable and event.button() == Qt.LeftButton:
+            self.dragging = True
+            self.value = int(self.fraction_at(event.position().x()) * 1000)
+            self.update()
+            event.accept()
+        else:
+            event.ignore()  # dann verschiebt das Widget sich wie gewohnt
+
+    def mouseMoveEvent(self, event) -> None:
+        if self.dragging:
+            self.value = int(self.fraction_at(event.position().x()) * 1000)
+            self.update()
+            event.accept()
+        else:
+            event.ignore()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self.dragging and event.button() == Qt.LeftButton:
+            self.dragging = False
+            self.on_seek(self.fraction_at(event.position().x()))
+            event.accept()
+        else:
+            event.ignore()
 
 
 def _fmt(sec: float) -> str:

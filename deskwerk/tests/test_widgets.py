@@ -16,13 +16,14 @@ def _data(widgets):
 
 def test_default_widgets_are_created(make_app):
     dw = make_app()
-    assert len(dw.widgets) == len(config.DEFAULT_CONFIG["widgets"])
+    enabled = [s for s in config.DEFAULT_CONFIG["widgets"] if s.get("enabled", True)]
+    assert len(dw.widgets) == len(enabled)
     assert all(w.isVisible() for w in dw.widgets)
 
 
 def test_every_widget_has_an_accessible_name(make_app):
     dw = make_app()
-    assert all(w.accessibleName().startswith("Deskwerk-Widget") for w in dw.widgets)
+    assert all(w.accessibleName().startswith("Desk Coordinator-Widget") for w in dw.widgets)
 
 
 def test_offscreen_widget_is_moved_onto_screen(make_app, qapp):

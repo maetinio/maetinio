@@ -13,14 +13,15 @@ from PySide6.QtWidgets import (
     QScrollArea, QSlider, QSpinBox, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import autostart, config, paths, style
+from . import APP_NAME, appearance, autostart, config, hotkeys, paths, style
 
 THEME_DEFAULT = "(Design-Standard)"
 
 
 def type_icon(kind: str) -> QIcon:
     colors = {"clock": style.YELLOW, "date": style.BLUE, "system": style.PURPLE,
-              "disk": style.BLUE, "text": style.TEXT, "image": style.YELLOW}
+              "disk": style.BLUE, "text": style.TEXT, "image": style.YELLOW,
+              "network": style.BLUE, "battery": style.YELLOW}
     pix = QPixmap(28, 28)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
@@ -91,7 +92,7 @@ class SettingsWindow(QWidget):
         self.families = families
         self.setObjectName("settingsRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setWindowTitle("Deskwerk – Einstellungen")
+        self.setWindowTitle(f"{APP_NAME} – Einstellungen")
         self.setStyleSheet(style.SETTINGS_QSS)
         self.resize(920, 640)
         self._save_timer = QTimer(self, singleShot=True, interval=350)
@@ -104,7 +105,7 @@ class SettingsWindow(QWidget):
         root.setSpacing(12)
 
         head = QHBoxLayout()
-        title = QLabel("DESKWERK")
+        title = QLabel(APP_NAME.upper())
         title.setObjectName("title")
         sub = QLabel("Wähle, was auf deinem Desktop liegt.")
         sub.setObjectName("subtitle")
@@ -219,7 +220,7 @@ class SettingsWindow(QWidget):
             return box
 
         section("START")
-        self.autostart_box = QCheckBox("Deskwerk mit Windows starten")
+        self.autostart_box = QCheckBox(f"{APP_NAME} mit Windows starten")
         self.autostart_box.setEnabled(autostart.supported())
         self.autostart_box.setChecked(autostart.is_enabled())
         self.autostart_box.toggled.connect(self._toggle_autostart)
@@ -227,15 +228,32 @@ class SettingsWindow(QWidget):
         if not autostart.supported():
             form.addRow("", self._hint("Nur unter Windows verfügbar."))
 
+        section("TASTENKÜRZEL")
+        self.hotkey_edits: dict[str, QLineEdit] = {}
+        self.hotkey_states: dict[str, QLabel] = {}
+        buttons = {"peek": ("Jetzt nach vorn holen", self.ctl.peek),
+                   "toggle": ("Jetzt aus-/einblenden", self.ctl.toggle_widgets)}
+        for name, (key, label) in hotkeys.ACTIONS.items():
+            edit = QLineEdit(str(app.get(key, "")))
+            edit.setPlaceholderText("leer = kein Kürzel")
+            edit.setAccessibleName(f"Tastenkürzel: {label}")
+            edit.editingFinished.connect(lambda n=name: self._set_hotkey(n))
+            self.hotkey_edits[name] = edit
+            parts = [edit]
+            if name in buttons:
+                btn = QPushButton(buttons[name][0])
+                btn.clicked.connect(buttons[name][1])
+                parts.append(btn)
+            form.addRow(label, self._row(*parts))
+            state = self._hint("")
+            self.hotkey_states[name] = state
+            form.addRow("", state)
+        self.hotkey_edit = self.hotkey_edits["peek"]
+        form.addRow("", self._hint("Schreibweise wie „Ctrl+Alt+W“ oder „Strg+Umschalt+F9“. Strg+Alt mit Q, E oder M "
+                                   "besser meiden: auf der deutschen Tastatur ergibt AltGr (= Strg+Alt) damit @, € "
+                                   "und µ."))
+
         section("SICHTBARKEIT")
-        self.hotkey_edit = QLineEdit(str(app.get("peek_hotkey", "")))
-        self.hotkey_edit.setPlaceholderText("z. B. Ctrl+Alt+W")
-        self.hotkey_edit.editingFinished.connect(self._set_hotkey)
-        peek_now = QPushButton("Jetzt nach vorn holen")
-        peek_now.clicked.connect(self.ctl.peek)
-        form.addRow("Tastenkürzel", self._row(self.hotkey_edit, peek_now))
-        self.hotkey_status = self._hint("")
-        form.addRow("", self.hotkey_status)
         secs = QSpinBox()
         secs.setRange(1, 60)
         secs.setSuffix(" s")
@@ -418,22 +436,25 @@ class SettingsWindow(QWidget):
             self.autostart_box.blockSignals(False)
             self.energy_status.setText(f"Autostart konnte nicht geändert werden: {exc}")
 
-    def _set_hotkey(self) -> None:
-        text = self.hotkey_edit.text().strip()
-        if text == self.ctl.data["app"].get("peek_hotkey", ""):
+    def _set_hotkey(self, name: str = "peek") -> None:
+        key = hotkeys.ACTIONS[name][0]
+        text = self.hotkey_edits[name].text().strip()
+        if text == self.ctl.data["app"].get(key, ""):
             return
-        self.ctl.data["app"]["peek_hotkey"] = text
+        self.ctl.data["app"][key] = text
         self.ctl.apply_app_settings()
         self._update_status()
 
     def _update_status(self) -> None:
         hk = self.ctl.hotkey
-        if not self.ctl.data["app"].get("peek_hotkey"):
-            self.hotkey_status.setText("Kein Tastenkürzel gesetzt. Das Tray-Menü holt die Widgets ebenfalls nach vorn.")
-        elif hk.registered:
-            self.hotkey_status.setText("Tastenkürzel aktiv.")
-        else:
-            self.hotkey_status.setText(f"Tastenkürzel nicht aktiv: {hk.error or 'unbekannter Grund'}")
+        for name, (key, _label) in hotkeys.ACTIONS.items():
+            if not self.ctl.data["app"].get(key):
+                text = "Kein Kürzel gesetzt; das Tray-Menü kann das ebenfalls."
+            elif hk.is_active(name):
+                text = "Aktiv."
+            else:
+                text = f"Nicht aktiv: {hk.errors.get(name) or 'unbekannter Grund'}"
+            self.hotkey_states[name].setText(text)
         if self.ctl.paused:
             self.energy_status.setText(f"Pausiert: {self.ctl.pause_reason}")
         elif self.ctl.saving:
@@ -448,7 +469,8 @@ class SettingsWindow(QWidget):
 
     @property
     def theme(self) -> dict:
-        return self.ctl.data["theme"]
+        """Design der Variante, die gerade wirkt (dunkel oder hell)."""
+        return self.ctl.data.setdefault(self.ctl.theme_key, {})
 
     def refresh(self) -> None:
         """Liste und Design-Seite aus der aktuellen Konfiguration neu aufbauen."""
@@ -598,8 +620,32 @@ class SettingsWindow(QWidget):
         if kind == "clock":
             form.addRow("Format", line("format", "HH:mm"))
             form.addRow("", check("seconds", "Sekunden anzeigen"))
+            form.addRow("", check("calendar", "Klick öffnet den Kalender", True))
         elif kind == "date":
             form.addRow("Format", line("format", "dddd, d. MMMM yyyy"))
+            form.addRow("", check("calendar", "Klick öffnet den Kalender", True))
+        elif kind == "network":
+            form.addRow("Titel", line("title", "Netzwerk"))
+            nics = QComboBox()
+            nics.addItem("Alle zusammen", "")
+            try:
+                import psutil
+                for nic in sorted(psutil.net_io_counters(pernic=True)):
+                    nics.addItem(nic, nic)
+            except Exception:
+                pass
+            current = spec.get("interface", "")
+            if current and nics.findData(current) < 0:
+                nics.addItem(current, current)
+            nics.setCurrentIndex(max(nics.findData(current), 0))
+            nics.currentIndexChanged.connect(lambda _i: setter("interface")(nics.currentData()))
+            form.addRow("Netzwerkkarte", nics)
+            form.addRow("", check("graph", "Verlauf der letzten Minute zeigen", True))
+            form.addRow("Takt", spin("interval_ms", 500, 10000, 1000, " ms"))
+        elif kind == "battery":
+            form.addRow("Titel", line("title", "Akku"))
+            form.addRow("", self._hint("Zeigt Ladestand, Netzteil und Restlaufzeit. Auf Rechnern ohne Akku steht "
+                                       "dort „kein Akku gefunden“."))
         elif kind == "text":
             text = QPlainTextEdit(str(spec.get("text", "")))
             text.setFixedHeight(80)
@@ -619,6 +665,7 @@ class SettingsWindow(QWidget):
             form.addRow("", check("lambda_a", "A ohne Querstrich (Λ)", True))
             form.addRow("", check("time_dashes", "Striche um die Uhrzeit", True))
             form.addRow("", check("cutout", "Ohne Karte (frei schwebend)", True))
+            form.addRow("", check("calendar", "Klick öffnet den Kalender", True))
             form.addRow("Datumsformat", line("date_format", "d. MMMM, yyyy"))
             form.addRow("Zeitformat", line("time_format", "HH:mm"))
             spacing = QSlider(Qt.Horizontal)
@@ -630,7 +677,8 @@ class SettingsWindow(QWidget):
         elif kind == "media":
             form.addRow("Breite", spin("width", 220, 800, 300, " px"))
             form.addRow("Cover", spin("cover", 32, 200, 64, " px"))
-            hint = QLabel("Zeigt, was gerade in Spotify, im Browser usw. läuft (Windows-Mediensteuerung).")
+            hint = QLabel("Zeigt, was gerade in Spotify, im Browser usw. läuft (Windows-Mediensteuerung). "
+                          "Ein Klick auf den Fortschrittsbalken spult, wenn der Player das erlaubt.")
             hint.setObjectName("subtitle")
             hint.setWordWrap(True)
             form.addRow("", hint)
@@ -675,7 +723,7 @@ class SettingsWindow(QWidget):
         if kind in ("clock", "date", "text", "image", "bigday", "media"):
             form.addRow("Schriftgröße", spin("size", 6, 200, default_size, " pt"))
         form.addRow("Textfarbe", self._color_row(spec, "color", style.TEXT))
-        if kind in ("system", "disk"):
+        if kind in ("system", "disk", "network", "battery"):
             form.addRow("Balken", self._color_row(spec, "accent2", style.BLUE, extra=("accent3", style.PURPLE)))
         if kind not in ("image", "bigday") or not spec.get("cutout", True):
             form.addRow("Hintergrund", self._color_row(spec, "background", self.theme.get("background"), alpha=True))
@@ -748,9 +796,34 @@ class SettingsWindow(QWidget):
                 self._save_timer.start()
             return _set
 
-        lab = QLabel("STANDARD FÜR ALLE WIDGETS")
+        app = self.ctl.data["app"]
+        lab = QLabel("HELL UND DUNKEL")
         lab.setObjectName("section")
         form.addRow(lab)
+        mode = QComboBox()
+        for key, label in (("dark", "Dunkel"), ("light", "Hell"), ("auto", "Wie Windows (hell oder dunkel)")):
+            mode.addItem(label, key)
+        mode.setCurrentIndex(max(mode.findData(app.get("theme_mode", "dark")), 0))
+        mode.currentIndexChanged.connect(lambda _i: self._set_appearance("theme_mode", mode.currentData()))
+        form.addRow("Darstellung", mode)
+        accent_box = QCheckBox("Akzentfarbe aus dem Hintergrundbild übernehmen")
+        accent_box.setChecked(bool(app.get("accent_from_wallpaper")))
+        accent_box.toggled.connect(lambda v: self._set_appearance("accent_from_wallpaper", bool(v)))
+        form.addRow("", accent_box)
+        if app.get("accent_from_wallpaper"):
+            if self.ctl.wallpaper_accent:
+                info = (f"Aktuelle Akzentfarbe aus dem Bild: {self.ctl.wallpaper_accent}. "
+                        "Sie wird alle 30 Sekunden und bei jedem Diashow-Wechsel geprüft.")
+            else:
+                info = ("Keine Farbe gefunden: kein Hintergrundbild lesbar (z. B. bei Video-Hintergrund) "
+                        "oder das Bild hat keine kräftigen Farben. Es gilt der Akzent unten.")
+            form.addRow("", self._hint(info))
+        variant = "helle" if self.ctl.theme_mode == "light" else "dunkle"
+        lab = QLabel(f"STANDARD FÜR ALLE WIDGETS ({variant.upper()} VARIANTE)")
+        lab.setObjectName("section")
+        form.addRow(lab)
+        form.addRow("", self._hint(f"Du bearbeitest die {variant} Variante, weil sie gerade wirkt. "
+                                   "Farben, die ein einzelnes Widget selbst festlegt, gelten in beiden Varianten."))
         fonts = FontCombo(self.families, theme.get("font"), allow_default=False)
         fonts.currentIndexChanged.connect(lambda _i: set_theme("font")(fonts.currentData()))
         form.addRow("Schrift", fonts)
@@ -780,8 +853,17 @@ class SettingsWindow(QWidget):
         lic.setObjectName("subtitle")
         form.addRow("", lic)
 
+    def _set_appearance(self, key: str, value) -> None:
+        self.ctl.data["app"][key] = value
+
+        def _later() -> None:  # erst nach dem Signal: _fill_design ersetzt das auslösende Feld
+            self.ctl.apply_appearance()
+            self._fill_design()
+        QTimer.singleShot(0, _later)
+
     def _apply_scheme(self) -> None:
-        self.theme.update(copy.deepcopy(style.WIDGET_THEME))
+        base = appearance.LIGHT_THEME if self.ctl.theme_mode == "light" else style.WIDGET_THEME
+        self.theme.update(copy.deepcopy(base))
         self.ctl.apply(rebuild=True)
         self._fill_design()
 

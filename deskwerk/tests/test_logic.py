@@ -87,8 +87,8 @@ def test_autostart_enable_disable_with_memory_store():
 
 
 def test_autostart_command_frozen_exe():
-    assert autostart.command(frozen=True, executable="C:/Apps/Deskwerk.exe").startswith('"C:')
-    assert "Deskwerk.exe" in autostart.command(frozen=True, executable="C:/Apps/Deskwerk.exe")
+    assert autostart.command(frozen=True, executable="C:/Apps/DeskCoordinator.exe").startswith('"C:')
+    assert "DeskCoordinator.exe" in autostart.command(frozen=True, executable="C:/Apps/DeskCoordinator.exe")
 
 
 def test_autostart_command_source_uses_pythonw():
@@ -121,21 +121,22 @@ def test_parse_color_variants():
 def test_new_config_is_created_with_defaults(tmp_path):
     p = tmp_path / "sub" / "config.json"
     data = config.load(p)
-    assert p.exists() and data["version"] == 4
+    assert p.exists() and data["version"] == 5
     assert data["app"]["peek_hotkey"] == "Ctrl+Alt+W"
     assert len(data["widgets"]) == len(config.DEFAULT_CONFIG["widgets"])
 
 
-def test_migration_from_1_0_to_4(tmp_path):
+def test_migration_from_1_0_to_5(tmp_path):
     p = tmp_path / "c.json"
     p.write_text(json.dumps({"theme": dict(config._OLD_THEME_1_0),
                              "widgets": [{"type": "clock"}]}), encoding="utf-8")
     data = config.load(p)
-    assert data["version"] == 4
+    assert data["version"] == 5
     assert data["theme"]["background"] == style.WIDGET_THEME["background"]
     types = [w["type"] for w in data["widgets"]]
     assert types.count("image") == 2 and "bigday" in types and "media" in types
-    assert json.loads(p.read_text(encoding="utf-8"))["version"] == 4
+    assert "network" in types and "battery" in types
+    assert json.loads(p.read_text(encoding="utf-8"))["version"] == 5
 
 
 def test_migration_keeps_custom_background(tmp_path):
@@ -143,7 +144,7 @@ def test_migration_keeps_custom_background(tmp_path):
     p.write_text(json.dumps({"version": 3, "theme": {"background": "rgba(1, 2, 3, 99)"},
                              "widgets": []}), encoding="utf-8")
     data = config.load(p)
-    assert data["theme"]["background"] == "rgba(1, 2, 3, 99)" and data["version"] == 4
+    assert data["theme"]["background"] == "rgba(1, 2, 3, 99)" and data["version"] == 5
 
 
 def test_migration_lifts_old_default_background(tmp_path):

@@ -1,8 +1,12 @@
-name: Deskwerk Windows-Build
+name: Desk Coordinator Windows-Build
 
 on:
   push:
+    # Ohne "branches" würde "tags" Branch-Pushes ganz abschalten
+    branches: ["**"]
     paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
+    # Release: ein Tag "desk-coordinator-v<Version>" baut, prüft und veröffentlicht die ZIP
+    tags: ["desk-coordinator-v*"]
   pull_request:
     paths: ["deskwerk/**", ".github/workflows/deskwerk-windows.yml"]
   workflow_dispatch:
@@ -29,6 +33,8 @@ jobs:
 
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write   # nur für das Anlegen des Releases bei einem Tag
     defaults:
       run:
         shell: pwsh
@@ -65,6 +71,7 @@ jobs:
           if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
           if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (@($r.hotkeys_active).Count -lt 3) { Write-Warning "Nicht alle Tastenkürzel aktiv: $($r.hotkey_errors | ConvertTo-Json -Compress)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
           if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
@@ -72,7 +79,7 @@ jobs:
           if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
 
       - name: EXE bauen
-        run: pyinstaller --noconfirm --onefile --noconsole --name Deskwerk --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
+        run: pyinstaller --noconfirm --onefile --noconsole --name DeskCoordinator --icon deskwerk\assets\icon.png --add-data "deskwerk\fonts;deskwerk\fonts" --add-data "deskwerk\assets;deskwerk\assets" --collect-submodules winrt run.pyw
 
       - name: Selbsttest der EXE
         run: |
@@ -80,7 +87,7 @@ jobs:
           $env:DESKWERK_SELFTEST = "$PWD\selftest-exe.json"
           $env:DESKWERK_SELFTEST_VIDEO = "$PWD\tests\data\test.mp4"
           $env:DESKWERK_SELFTEST_WALLPAPER = "$PWD\deskwerk\assets\web.png"
-          $p = Start-Process -FilePath dist\Deskwerk.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
+          $p = Start-Process -FilePath dist\DeskCoordinator.exe -ArgumentList "`"$PWD\ci-config.json`"" -PassThru -Wait
           Get-Content selftest-exe.json
           $r = Get-Content selftest-exe.json | ConvertFrom-Json
           if ($r.visible -ne $r.expected_visible) { throw "Erwartet $($r.expected_visible) sichtbare Widgets, gefunden $($r.visible)" }
@@ -90,21 +97,42 @@ jobs:
           if (-not $r.settings_visible -or $r.settings_rows -ne $r.expected_widgets) { throw "Einstellungsfenster fehlerhaft" }
           if (-not $r.peek_ok) { throw "Nach-vorn-Holen fehlerhaft" }
           if (-not $r.hotkey_registered) { throw "Tastenkürzel nicht registriert: $($r.hotkey_error)" }
+          if (@($r.hotkeys_active).Count -lt 3) { Write-Warning "Nicht alle Tastenkürzel aktiv: $($r.hotkey_errors | ConvertTo-Json -Compress)" }
           if (-not $r.autostart_ok) { throw "Autostart-Eintrag in der Registry fehlerhaft" }
           if (-not $r.accessible_names) { throw "Widgets ohne Screenreader-Namen" }
           if ($r.video.frames -lt 10) { throw "Video-Hintergrund zeigt keine Bilder: $($r.video.error)" }
           if (-not $r.wallpaper.set) { throw "Hintergrundbild für die Diashow ließ sich nicht setzen" }
           if (-not ($r.video.modes | Where-Object { $_ })) { Write-Warning "Video nicht hinter die Desktop-Symbole gesetzt (Modus leer)" }
-          (Get-Item dist\Deskwerk.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
+          (Get-Item dist\DeskCoordinator.exe).Length / 1MB | ForEach-Object { "EXE-Größe: {0:N1} MB" -f $_ }
 
       - name: Paket zusammenstellen
         run: |
           New-Item -ItemType Directory pkg | Out-Null
-          Copy-Item dist\Deskwerk.exe, README.md, config.example.json pkg\
+          Copy-Item dist\DeskCoordinator.exe, README.md, config.example.json pkg\
           New-Item -ItemType Directory pkg\Schrift-Lizenzen | Out-Null
           Copy-Item deskwerk\fonts\*-LICENSE.txt pkg\Schrift-Lizenzen\
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Deskwerk-windows
+          name: DeskCoordinator-windows
           path: deskwerk/pkg/
+
+      - name: Release veröffentlichen
+        # bei einem Tag desk-coordinator-v<Version> oder einem Push, dessen Commit-Nachricht [release] enthält
+        if: startsWith(github.ref, 'refs/tags/desk-coordinator-v') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release]'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path deskwerk\__init__.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          $tag = "desk-coordinator-v$version"
+          $zip = "DeskCoordinator-$version-windows.zip"
+          Compress-Archive -Path pkg\* -DestinationPath $zip
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber --repo "${{ github.repository }}"
+          } else {
+            gh release create $tag $zip --repo "${{ github.repository }}" --target "${{ github.sha }}" `
+              --title "Desk Coordinator $version" `
+              --notes "Desk Coordinator $version für Windows (x64). ZIP entpacken und DeskCoordinator.exe starten. Die EXE ist nicht signiert; Windows SmartScreen kann beim ersten Start warnen (Weitere Informationen, Trotzdem ausführen). Gebaut und geprüft vom Workflow Desk Coordinator Windows-Build."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release fehlgeschlagen" }
